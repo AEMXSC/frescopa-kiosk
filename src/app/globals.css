@@ -733,3 +733,19 @@ h2 {
   margin: 0 0 20px;
   color: var(--amber-soft);
 }
+
+.preview-banner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 10px;
+  background: var(--amber);
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: center;
+  text-transform: uppercase;
+  pointer-events: none;
+}

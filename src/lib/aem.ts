@@ -36,8 +36,11 @@ interface ScRecord {
   data?: Record<string, unknown>;
 }
 
+class NotFound extends Error {}
+
 async function getJson<T>(url: string): Promise<T> {
   const resp = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS) });
+  if (resp.status === 404) throw new NotFound(url);
   if (!resp.ok) throw new Error(`AEM returned ${resp.status} for ${url}`);
   return resp.json() as Promise<T>;
 }
@@ -75,12 +78,15 @@ export async function getMenu(tier: Tier = 'live'): Promise<Menu> {
     try {
       const rec = await getJson<ScRecord>(`${DA_SC}/${tier}/${ORG}/${SITE}${r.path}`);
       return { path: r.path, record: rec };
-    } catch {
-      return { path: r.path, record: r }; // fall back to the index copy
+    } catch (error) {
+      // 404 = unpublished (or un-previewed): drop it even if the index lags.
+      if (error instanceof NotFound) return null;
+      return { path: r.path, record: r }; // transient error: use the index copy
     }
   }));
 
-  const products = fresh
+  const found = fresh.filter((f): f is { path: string; record: ScRecord } => f !== null);
+  const products = found
     .map(({ path, record }) => toProduct(path, record.data))
     .filter((p): p is Product => p !== null)
     .sort((a, b) => Number(b.featured) - Number(a.featured) || a.name.localeCompare(b.name));
@@ -93,6 +99,6 @@ export async function getMenu(tier: Tier = 'live'): Promise<Menu> {
       record: `${DA_SC}/${tier}/${ORG}/${SITE}/<path>`,
       fetchedAt: new Date().toISOString(),
     },
-    raw: Object.fromEntries(fresh.map(({ path, record }) => [path, record])),
+    raw: Object.fromEntries(found.map(({ path, record }) => [path, record])),
   };
 }

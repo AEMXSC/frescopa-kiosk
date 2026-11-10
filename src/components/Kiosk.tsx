@@ -179,6 +179,9 @@ export default function Kiosk({
           <pre>{JSON.stringify(current ? menu.raw[current.id] : menu.products, null, 2)}</pre>
         </aside>
       )}
+      {tier === 'preview' && (
+        <div className="preview-banner" role="note">Preview · unpublished content, not visible in stores</div>
+      )}
       {s.toast && <div className="toast" role="status">{s.toast}</div>}
       {idle > 0 && (
         <IdleOverlay
