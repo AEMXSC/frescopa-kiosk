@@ -1,36 +1,55 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Fréscopa Roast Bar: headless ordering kiosk
 
-## Getting Started
+A touch ordering kiosk built with Next.js. All of its content comes from **AEM structured content** in Document Authoring. Marketing edits roasts in a form in DA, and this app only reads the result through queries.
 
-First, run the development server:
-
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```
+DA form editor ──publish──▶ AEM structured content
+                                │
+     GraphQL (query index) ─────┤  sc-api.adobeaem.workers.dev
+     per-record JSON ───────────┘  da-sc.adobeaem.workers.dev
+                                │
+                    /api/menu  (this app's own backend route)
+                                │
+             Kiosk UI (React, PWA) polls every 15 s
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The same records also render on the EDS site: https://main--frescopa26--aemxsc.aem.live/our-roasts
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## The query
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```graphql
+{
+  results(q: "schemaName:roast", limit: 100) {
+    total
+    data { path lastModified metadata data }
+  }
+}
+```
 
-## Learn More
+Send it as `GET …/live/aemxsc/frescopa26/query.json?q=<graphql>`. **Don't POST** to that URL: a POST rebuilds the index. Each record is then re-read from `da-sc` so a publish shows up even before the index catches up. See [src/lib/aem.ts](src/lib/aem.ts).
 
-To learn more about Next.js, take a look at the following resources:
+## URL parameters
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Param | Effect |
+|---|---|
+| `?start=menu` | Skip the attract loop |
+| `?product=/roasts/<slug>` | Open one roast directly |
+| `?tier=preview` | Show previewed (unpublished) content. The default is `live`. |
+| `?poll=10` | Seconds between syncs (default 15) |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Press **J**, or tap the status pill, to show the GraphQL query and the JSON behind the screen.
 
-## Deploy on Vercel
+## Develop
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```
+npm install
+npm run dev        # http://localhost:3000
+npm test           # reducer unit tests (node --test)
+npm run build
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Optional environment variables: `AEM_SC_API`, `AEM_DA_SC`, `AEM_ORG`, `AEM_SITE`. The defaults point to `aemxsc/frescopa26`.
+
+## Caveats
+- The Structured Content API and its GraphQL are an experimental worker from David Nuescheler, not a supported product API. The endpoints may change, which is why they're isolated in `src/lib/aem.ts`.
+- The checkout and payment QR code are mocks. No real orders or payments are made.
