@@ -6,7 +6,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import type { MenuItem } from '@/lib/types';
 import { MAX_QTY } from '@/lib/cart-input';
 import {
-  filtersFor, findItem, imageSrc, money, type Action, type KioskState,
+  basketCount, basketTotal, filtersFor, findItem, imageSrc, money, type Action, type KioskState,
 } from '@/lib/kiosk-state';
 
 interface Props { s: KioskState; dispatch: Dispatch<Action> }
@@ -72,7 +72,7 @@ export function Attract({ s, dispatch, slide }: Props & { slide: number }) {
 
 export function MenuScreen({ s, dispatch }: Props) {
   const list = s.filter === 'All' ? s.items : s.items.filter((i) => i.category === s.filter);
-  const count = s.cart?.count ?? 0;
+  const count = basketCount(s);
   return (
     <section className="view menu">
       <Bar title="What can we get you?" dispatch={dispatch} />
@@ -110,11 +110,11 @@ export function MenuScreen({ s, dispatch }: Props) {
         ))}
       </div>
       {!list.length && <p className="empty">Nothing here right now.</p>}
-      {count > 0 && s.cart && (
+      {count > 0 && (
         <button type="button" className="cart-bar" onClick={() => dispatch({ type: 'go', view: 'cart' })}>
           <span className="cart-count">{count}</span>
           <span>Review order</span>
-          <span className="cart-total">{money(s.cart.total, s.cart.currency)}</span>
+          <span className="cart-total">{money(basketTotal(s), s.cart?.currency)}</span>
         </button>
       )}
     </section>
@@ -163,7 +163,11 @@ export function ProductScreen({ s, dispatch, onAdd }: Props & { onAdd: () => voi
             {item.inStock ? `${s.busy ? 'Adding…' : 'Add to order'} · ${money(item.price * qty, item.currency)}` : 'Sold out'}
           </button>
         </div>
-        <p className="fine">SKU {item.sku} · price and stock live from Adobe Commerce</p>
+        <p className="fine">
+          {item.source === 'aem'
+            ? 'New roast · story and price from AEM (not in Adobe Commerce yet)'
+            : `SKU ${item.sku} · price and stock live from Adobe Commerce`}
+        </p>
       </div>
     </section>
   );
@@ -191,15 +195,41 @@ export function CartScreen({
             </li>
           );
         })}
+        {s.localLines.map((l) => {
+          const item = s.items.find((i) => i.id === l.key);
+          return (
+            <li key={l.key} className="line">
+              {item ? <ItemImage item={item} className="line-img" width={300} /> : <div className="line-img ph" />}
+              <div className="line-info">
+                <strong>{l.name}</strong>
+                <span>{item?.subtitle || 'Roasted this week'}</span>
+              </div>
+              <Stepper
+                small
+                qty={l.qty}
+                disabled={s.busy}
+                onChange={(n) => dispatch({ type: 'localQty', key: l.key, qty: n })}
+              />
+              <span className="line-total">{money(l.price * l.qty)}</span>
+            </li>
+          );
+        })}
       </ul>
-      {!lines.length && <p className="empty">Your order is empty.</p>}
+      {!lines.length && !s.localLines.length && <p className="empty">Your order is empty.</p>}
       <div className="totals">
         <span>Total</span>
-        <strong>{money(s.cart?.total ?? 0, s.cart?.currency)}</strong>
+        <strong>{money(basketTotal(s), s.cart?.currency)}</strong>
       </div>
       <div className="actions">
         <button type="button" className="ghost big" onClick={() => dispatch({ type: 'go', view: 'menu' })}>Add more</button>
-        <button type="button" className="primary big" disabled={!lines.length || s.busy} onClick={onCheckout}>Checkout</button>
+        <button
+          type="button"
+          className="primary big"
+          disabled={basketCount(s) === 0 || s.busy}
+          onClick={onCheckout}
+        >
+          Checkout
+        </button>
       </div>
     </section>
   );
@@ -209,7 +239,7 @@ export function PayScreen({ s, dispatch, payUrl }: Props & { payUrl: string }) {
   return (
     <section className="view pay">
       <Bar title="Pay" dispatch={dispatch} />
-      <h1>{money(s.cart?.total ?? 0, s.cart?.currency)}</h1>
+      <h1>{money(basketTotal(s), s.cart?.currency)}</h1>
       <p className="lead">Scan to pay on your phone</p>
       <div className="qr"><QRCodeSVG value={payUrl} size={360} fgColor="#2b2118" /></div>
       <p className="fine">Your Adobe Commerce cart follows you. Apple Pay, Google Pay or the Fréscopa app.</p>

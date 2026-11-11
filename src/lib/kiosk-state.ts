@@ -1,5 +1,8 @@
-import type { Cart, Category, MenuItem } from './types';
+import type {
+  Cart, Category, LocalLine, MenuItem,
+} from './types';
 import { CATEGORY_ORDER } from './merge.ts';
+import { MAX_QTY } from './cart-input.ts';
 
 export type Filter = 'All' | Category;
 export type View = 'attract' | 'menu' | 'product' | 'cart' | 'pay' | 'done';
@@ -11,6 +14,7 @@ export interface KioskState {
   current: string | null; // SKU
   draft: { qty: number; option: string | null };
   cart: Cart | null; // Adobe Commerce guest cart (source of truth)
+  localLines: LocalLine[]; // AEM-only items (not in Commerce), carted kiosk-side
   busy: boolean;
   orderNo: string;
   paidAtCounter: boolean;
@@ -26,6 +30,8 @@ export type Action =
   | { type: 'draft'; patch: Partial<KioskState['draft']> }
   | { type: 'busy'; busy: boolean }
   | { type: 'cartUpdated'; cart: Cart; toast?: string; view?: View }
+  | { type: 'localAdd' }
+  | { type: 'localQty'; key: string; qty: number }
   | { type: 'checkout'; orderNo: string }
   | { type: 'finish'; paidAtCounter: boolean }
   | { type: 'toast'; text: string }
@@ -40,6 +46,7 @@ export function initialState(items: MenuItem[], view: View = 'attract'): KioskSt
     current: null,
     draft: { qty: 1, option: null },
     cart: null,
+    localLines: [],
     busy: false,
     orderNo: '',
     paidAtCounter: false,
@@ -49,6 +56,12 @@ export function initialState(items: MenuItem[], view: View = 'attract'): KioskSt
 }
 
 export const findItem = (s: KioskState, id: string | null) => s.items.find((i) => i.id === id);
+
+/** Basket = Commerce cart + kiosk-side AEM-only lines. */
+export const basketCount = (s: KioskState) => (s.cart?.count ?? 0)
+  + s.localLines.reduce((n, l) => n + l.qty, 0);
+export const basketTotal = (s: KioskState) => (s.cart?.total ?? 0)
+  + s.localLines.reduce((sum, l) => sum + l.price * l.qty, 0);
 
 /** Categories that actually have items, in display order. */
 export const filtersFor = (items: MenuItem[]): Filter[] => [
@@ -69,8 +82,16 @@ export function diffMenus(before: MenuItem[], after: MenuItem[]): string[] {
 
 export function reducer(s: KioskState, a: Action): KioskState {
   switch (a.type) {
-    case 'menuLoaded':
-      return { ...s, items: a.items, flash: a.changed };
+    case 'menuLoaded': {
+      // AEM-only lines follow live AEM price/name changes and drop if unpublished.
+      const localLines = s.localLines.flatMap((l) => {
+        const item = a.items.find((i) => i.id === l.key);
+        return item ? [{ ...l, name: item.name, price: item.price }] : [];
+      });
+      return {
+        ...s, items: a.items, flash: a.changed, localLines,
+      };
+    }
     case 'go':
       return { ...s, view: a.view };
     case 'filter':
@@ -92,6 +113,27 @@ export function reducer(s: KioskState, a: Action): KioskState {
         busy: false,
         toast: a.toast ?? s.toast,
         ...(a.view ? { view: a.view, current: a.view === 'menu' ? null : s.current } : {}),
+      };
+    case 'localAdd': {
+      const item = s.items.find((i) => i.id === s.current);
+      if (!item || item.source !== 'aem') return s;
+      const { qty } = s.draft;
+      const exists = s.localLines.some((l) => l.key === item.id);
+      const localLines = exists
+        ? s.localLines.map((l) => (l.key === item.id ? { ...l, qty: Math.min(MAX_QTY, l.qty + qty) } : l))
+        : [...s.localLines, {
+          key: item.id, name: item.name, price: item.price, qty,
+        }];
+      return {
+        ...s, localLines, view: 'menu', current: null, toast: `Added ${qty} × ${item.name}`,
+      };
+    }
+    case 'localQty':
+      return {
+        ...s,
+        localLines: a.qty < 1
+          ? s.localLines.filter((l) => l.key !== a.key)
+          : s.localLines.map((l) => (l.key === a.key ? { ...l, qty: Math.min(MAX_QTY, a.qty) } : l)),
       };
     case 'checkout':
       return { ...s, view: 'pay', orderNo: a.orderNo };

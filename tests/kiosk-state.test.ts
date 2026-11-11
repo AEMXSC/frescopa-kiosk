@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import {
   reducer, initialState, diffMenus, orderCode, imageSrc, filtersFor, resolveDeepLink,
 } from '../src/lib/kiosk-state.ts';
-import { categoryFor, mergeItem, mergeMenu } from '../src/lib/merge.ts';
+import {
+  aemOnlyItem, categoryFor, mergeItem, mergeMenu,
+} from '../src/lib/merge.ts';
+import { basketCount, basketTotal } from '../src/lib/kiosk-state.ts';
 import { parseAdd, parseUpdate } from '../src/lib/cart-input.ts';
 import type {
   Cart, CommerceProduct, MenuItem, Story,
@@ -13,7 +16,7 @@ const prod = (sku: string, price: number, extra: Partial<CommerceProduct> = {}):
   sku, name: sku, price, currency: 'USD', inStock: true, description: 'commerce copy', image: '', options: [], ...extra,
 });
 const story = (sku: string, extra: Partial<Story> = {}): Story => ({
-  sku, path: `/roasts/${sku.toLowerCase()}`, schema: 'roast', subtitle: 'Sumatra', notes: ['Cedar'],
+  sku, name: 'Story name', price: 17, path: `/roasts/${sku.toLowerCase()}`, schema: 'roast', subtitle: 'Sumatra', notes: ['Cedar'],
   description: 'aem story', image: 'https://x.aem.live/media/media_ab.jpg', imageAlt: 'alt', featured: true, ...extra,
 });
 const items: MenuItem[] = mergeMenu([prod('HBDR212', 14.99), prod('CSM6001', 2199, {
@@ -106,4 +109,33 @@ test('order codes are stable and speakable; EDS images get resized', () => {
   assert.equal(imageSrc('https://x.aem.live/media/media_ab12.jpg', 600), 'https://x.aem.live/media/media_ab12.jpg?width=600&format=webply&optimize=medium');
   assert.equal(imageSrc('https://delivery-p1.adobeaemcloud.com/adobe/assets/urn:aaid:aem:1'), 'https://delivery-p1.adobeaemcloud.com/adobe/assets/urn:aaid:aem:1');
   assert.equal(imageSrc('not a url'), '');
+});
+
+test('AEM-only stories (no SKU) become sellable kiosk items with AEM name and price', () => {
+  const s = story('', { name: 'Sidamo Natural', price: 23, path: '/roasts/sidamo-natural' });
+  const item = aemOnlyItem(s);
+  assert.equal(item?.source, 'aem');
+  assert.equal(item?.id, '/roasts/sidamo-natural');
+  assert.equal(item?.price, 23);
+  assert.equal(item?.category, 'Coffee');
+  assert.equal(aemOnlyItem(story('', { price: null })), null);
+  const menu = mergeMenu([prod('HBDR212', 15)], new Map(), [s]);
+  assert.deepEqual(menu.map((i) => i.source).sort(), ['aem', 'commerce']);
+});
+
+test('basket = Commerce cart + kiosk-side lines; AEM repricing flows into the basket', () => {
+  const aem = aemOnlyItem(story('', { name: 'Sidamo Natural', price: 23, path: '/roasts/sidamo-natural' }))!;
+  let s = initialState([...items, aem], 'menu');
+  s = reducer(s, { type: 'open', id: aem.id });
+  s = reducer(s, { type: 'draft', patch: { qty: 2 } });
+  s = reducer(s, { type: 'localAdd' });
+  assert.equal(s.localLines.length, 1);
+  s = reducer(s, { type: 'cartUpdated', cart });
+  assert.equal(basketCount(s), 4);
+  assert.equal(basketTotal(s), 29.98 + 46);
+  s = reducer(s, { type: 'menuLoaded', items: [...items, { ...aem, price: 25 }], changed: [aem.id] });
+  assert.equal(basketTotal(s), 29.98 + 50);
+  s = reducer(s, { type: 'menuLoaded', items, changed: [] });
+  assert.equal(s.localLines.length, 0, 'unpublished AEM item drops out');
+  assert.equal(reducer(reducer(s, { type: 'open', id: 'HBDR212' }), { type: 'localAdd' }).localLines.length, 0, 'Commerce items never go kiosk-side');
 });

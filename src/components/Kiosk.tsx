@@ -5,7 +5,7 @@ import {
 } from 'react';
 import type { Cart, Menu, Tier } from '@/lib/types';
 import {
-  diffMenus, findItem, initialState, orderCode, reducer, resolveDeepLink, type View,
+  basketCount, diffMenus, findItem, initialState, orderCode, reducer, resolveDeepLink, type View,
 } from '@/lib/kiosk-state';
 import {
   Attract, CartScreen, DoneScreen, IdleOverlay, MenuScreen, PayScreen, ProductScreen,
@@ -94,6 +94,11 @@ export default function Kiosk({
     const st = latest.current;
     const item = findItem(st, st.current);
     if (!item || st.busy) return;
+    if (item.source === 'aem') {
+      // Not in Commerce yet: carted kiosk-side, totalled with the Commerce cart.
+      dispatch({ type: 'localAdd' });
+      return;
+    }
     dispatch({ type: 'busy', busy: true });
     try {
       const cart = await cartCall('POST', {
@@ -123,7 +128,9 @@ export default function Kiosk({
   }, []);
 
   const checkout = () => {
-    if (s.cart) dispatch({ type: 'checkout', orderNo: orderCode(s.cart.id) });
+    if (!basketCount(s)) return;
+    // Pickup code from the Commerce cart id; AEM-only baskets use a time seed.
+    dispatch({ type: 'checkout', orderNo: orderCode(s.cart?.id ?? `kiosk${Date.now()}`) });
   };
 
   /* ---- Clocks: status pill, attract slideshow, idle countdown ---- */

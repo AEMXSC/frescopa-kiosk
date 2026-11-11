@@ -20,7 +20,9 @@ export interface CommerceProduct {
 
 /** What AEM (DA structured content) owns: the story and imagery, keyed by SKU. */
 export interface Story {
-  sku: string;
+  sku: string; // '' = AEM-only (no Commerce product): sold from AEM's own name/price
+  name: string;
+  price: number | null;
   path: string;
   schema: string;
   subtitle: string;
@@ -35,8 +37,9 @@ export type Category = 'Machines' | 'Coffee' | 'Pods' | 'Tea' | 'Accessories';
 
 /** The kiosk's view: Commerce truth + AEM story. */
 export interface MenuItem {
-  id: string; // = SKU
+  id: string; // = SKU, or the story path for AEM-only items
   sku: string;
+  source: 'commerce' | 'aem'; // 'aem' = not in Commerce yet; carted kiosk-side
   name: string;
   category: Category;
   price: number;
@@ -71,6 +74,14 @@ export interface CartLine {
   qty: number;
   rowTotal: number;
   options: string;
+}
+
+/** Kiosk-side line for AEM-only items (not purchasable in Commerce). */
+export interface LocalLine {
+  key: string; // = item id
+  name: string;
+  price: number;
+  qty: number;
 }
 
 export interface Cart {

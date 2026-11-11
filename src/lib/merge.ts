@@ -23,6 +23,7 @@ export function mergeItem(p: CommerceProduct, s?: Story): MenuItem {
   return {
     id: p.sku,
     sku: p.sku,
+    source: 'commerce',
     name: p.name,
     category: categoryFor(p.sku),
     price: p.price,
@@ -39,10 +40,40 @@ export function mergeItem(p: CommerceProduct, s?: Story): MenuItem {
   };
 }
 
+/**
+ * An AEM-only item: content Commerce doesn't sell yet (e.g. a new roast). It
+ * uses AEM's own name and price and is carted kiosk-side, not in Commerce.
+ */
+export function aemOnlyItem(s: Story): MenuItem | null {
+  if (!s.name || s.price === null) return null;
+  return {
+    id: s.path,
+    sku: `AEM${s.path.replace(/\//g, '-').toUpperCase()}`,
+    source: 'aem',
+    name: s.name,
+    category: 'Coffee',
+    price: s.price,
+    currency: 'USD',
+    inStock: true,
+    options: [],
+    subtitle: s.subtitle,
+    notes: s.notes,
+    description: s.description,
+    image: s.image,
+    imageAlt: s.imageAlt,
+    featured: s.featured,
+    storyPath: s.path,
+  };
+}
+
 /** Featured first, then in-stock, then category order, then name. */
-export function mergeMenu(products: CommerceProduct[], stories: Map<string, Story>): MenuItem[] {
-  return products
-    .map((p) => mergeItem(p, stories.get(p.sku)))
+export function mergeMenu(
+  products: CommerceProduct[],
+  stories: Map<string, Story>,
+  extras: Story[] = [],
+): MenuItem[] {
+  const aemOnly = extras.map(aemOnlyItem).filter((i): i is MenuItem => i !== null);
+  return [...products.map((p) => mergeItem(p, stories.get(p.sku))), ...aemOnly]
     .sort((a, b) => Number(b.featured) - Number(a.featured)
       || Number(b.inStock) - Number(a.inStock)
       || CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category)

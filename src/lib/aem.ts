@@ -47,13 +47,23 @@ async function getJson<T>(url: string): Promise<T> {
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
+/**
+ * A record with a `sku` enriches that Commerce product. A record without one
+ * (e.g. a roast Commerce doesn't sell yet) becomes AEM-only, sold from its own
+ * name and price; it needs both or it is dropped.
+ */
 export function toStory(path: string, schema: string, d: Record<string, unknown> | undefined): Story | null {
-  const sku = str(d?.sku);
-  if (!d || !sku) return null;
+  if (!d) return null;
+  const sku = str(d.sku);
+  const name = str(d.name);
+  const price = typeof d.price === 'number' && Number.isFinite(d.price) && d.price >= 0 ? d.price : null;
+  if (!sku && (!name || price === null)) return null;
   const image = str(d.image);
   const notes = Array.isArray(d.tastingNotes) ? d.tastingNotes : d.highlights;
   return {
     sku,
+    name,
+    price,
     path,
     schema,
     subtitle: str(d.origin) || str(d.headline),
@@ -69,7 +79,7 @@ async function schemaStories(tier: Tier, schema: string) {
   const url = new URL(`${SC_API}/${tier}/${ORG}/${SITE}/query.json`);
   url.searchParams.set('q', storyQuery(schema));
   const index = await getJson<{ data: ScRecord[] }>(url.href);
-  const records = (index.data ?? []).filter((r) => r.metadata?.schemaName === schema && r.data?.sku);
+  const records = (index.data ?? []).filter((r) => r.metadata?.schemaName === schema);
   return Promise.all(records.map(async (r) => {
     try {
       const fresh = await getJson<ScRecord>(`${DA_SC}/${tier}/${ORG}/${SITE}${r.path}`);
@@ -81,10 +91,17 @@ async function schemaStories(tier: Tier, schema: string) {
   }));
 }
 
-/** Stories keyed by SKU. A failing schema is skipped so Commerce still sells. */
-export async function getStories(tier: Tier): Promise<{ stories: Map<string, Story>; raw: Record<string, unknown> }> {
+export interface Stories {
+  stories: Map<string, Story>; // keyed by SKU: enrich Commerce products
+  extras: Story[]; // AEM-only: no Commerce product (sold kiosk-side)
+  raw: Record<string, unknown>; // keyed by SKU or story path
+}
+
+/** A failing schema is skipped so Commerce still sells. */
+export async function getStories(tier: Tier): Promise<Stories> {
   const results = await Promise.allSettled(SCHEMAS.map((s) => schemaStories(tier, s)));
   const stories = new Map<string, Story>();
+  const extras: Story[] = [];
   const raw: Record<string, unknown> = {};
   results.forEach((r, i) => {
     if (r.status === 'rejected') {
@@ -92,11 +109,15 @@ export async function getStories(tier: Tier): Promise<{ stories: Map<string, Sto
       return;
     }
     r.value.forEach(({ story, raw: rec }) => {
-      if (story && !stories.has(story.sku)) {
+      if (!story) return;
+      if (!story.sku) {
+        extras.push(story);
+        raw[story.path] = rec;
+      } else if (!stories.has(story.sku)) {
         stories.set(story.sku, story);
         raw[story.sku] = rec;
       }
     });
   });
-  return { stories, raw };
+  return { stories, extras, raw };
 }

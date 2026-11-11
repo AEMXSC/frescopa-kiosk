@@ -11,10 +11,10 @@ export async function getMenu(tier: Tier = 'live'): Promise<Menu> {
     getCatalog(),
     getStories(tier).catch((error) => {
       console.warn('menu: AEM stories unavailable, selling from Commerce only', error);
-      return { stories: new Map(), raw: {} as Record<string, unknown> };
+      return { stories: new Map(), extras: [], raw: {} as Record<string, unknown> };
     }),
   ]);
-  const items = mergeMenu(catalog.products, aem.stories);
+  const items = mergeMenu(catalog.products, aem.stories, aem.extras);
   return {
     items,
     source: {
@@ -24,9 +24,9 @@ export async function getMenu(tier: Tier = 'live'): Promise<Menu> {
       aemQuery: storyQuery('roast'),
       fetchedAt: new Date().toISOString(),
     },
-    raw: Object.fromEntries(items.map((i) => [i.sku, {
-      commerce: catalog.raw[i.sku] ?? null,
-      story: aem.raw[i.sku] ?? null,
+    raw: Object.fromEntries(items.map((i) => [i.id, {
+      commerce: i.source === 'aem' ? 'AEM-only: not in Adobe Commerce (carted kiosk-side)' : catalog.raw[i.sku] ?? null,
+      story: aem.raw[i.id] ?? null,
     }])),
   };
 }
