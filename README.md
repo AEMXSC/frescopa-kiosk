@@ -45,7 +45,7 @@ Send the AEM query as `GET …/live/aemxsc/frescopa26/query.json?q=<graphql>`. *
 | `?tier=preview` | Use previewed (unpublished) AEM stories. Commerce data is always live. The default is `live`. |
 | `?poll=10` | Seconds between syncs (default 15) |
 
-Press **J**, or tap the status pill, to show the Commerce and AEM payloads behind the screen.
+Press **J**, tap the status pill, or add `?payload=1` to show the drawer: AEM EDS and Adobe Commerce, each with its real GraphQL query and response for the product on screen.
 
 ## Develop
 

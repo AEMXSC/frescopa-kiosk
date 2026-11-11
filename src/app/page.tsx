@@ -27,6 +27,7 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
       startView={params.start === 'menu' ? 'menu' : 'attract'}
       startProduct={product}
       pollSeconds={poll}
+      openPayload={params.payload === '1'}
     />
   );
 }

@@ -10,6 +10,7 @@ import {
 import {
   Attract, CartScreen, DoneScreen, IdleOverlay, MenuScreen, PayScreen, ProductScreen,
 } from './Screens';
+import PayloadDrawer from './PayloadDrawer';
 
 const STAGE = { w: 1080, h: 1920 };
 const IDLE_MS = 45_000;
@@ -25,6 +26,7 @@ interface Props {
   startView: View;
   startProduct?: string;
   pollSeconds: number;
+  openPayload?: boolean;
 }
 
 async function cartCall(method: 'POST' | 'PATCH', body: unknown): Promise<Cart> {
@@ -37,7 +39,7 @@ async function cartCall(method: 'POST' | 'PATCH', body: unknown): Promise<Cart> 
 }
 
 export default function Kiosk({
-  initialMenu, tier, startView, startProduct, pollSeconds,
+  initialMenu, tier, startView, startProduct, pollSeconds, openPayload = false,
 }: Props) {
   const [s, dispatch] = useReducer(reducer, undefined, () => {
     const items = initialMenu?.items ?? [];
@@ -52,7 +54,7 @@ export default function Kiosk({
   const [now, setNow] = useState(() => Date.now());
   const [slide, setSlide] = useState(0);
   const [idle, setIdle] = useState(0);
-  const [showJson, setShowJson] = useState(false);
+  const [showJson, setShowJson] = useState(openPayload);
   const [scale, setScale] = useState(0.4);
   const lastTouch = useRef(Date.now());
   const latest = useRef(s);
@@ -220,26 +222,11 @@ export default function Kiosk({
         title="Show the Commerce + AEM data behind this screen"
       >
         <i />
-        {syncError ? 'Offline · showing last menu' : `Adobe Commerce + AEM ${tier} · synced ${ago ?? '–'}s ago`}
+        {syncError ? 'Offline · showing last menu' : `AEM EDS + Adobe Commerce · GraphQL · ${tier} · synced ${ago ?? '–'}s ago`}
       </button>
 
       {showJson && menu && (
-        <aside className="json">
-          <div className="json-head">
-            <strong>Headless payload: Commerce owns price, AEM owns story</strong>
-            <button type="button" className="ghost" onClick={() => setShowJson(false)}>Close</button>
-          </div>
-          <code className="json-url">POST {menu.source.commerceEndpoint}</code>
-          <code className="json-url">GET {menu.source.aemEndpoint}</code>
-          <pre>
-            {JSON.stringify(current ? menu.raw[current.id] : {
-              commerceQuery: menu.source.commerceQuery,
-              aemQuery: menu.source.aemQuery,
-              items: menu.items.length,
-              withStory: menu.items.filter((i) => i.storyPath).length,
-            }, null, 2)}
-          </pre>
-        </aside>
+        <PayloadDrawer menu={menu} item={current} tier={tier} onClose={() => setShowJson(false)} />
       )}
       {tier === 'preview' && (
         <div className="preview-banner" role="note">Preview · unpublished content, not visible in stores</div>

@@ -689,51 +689,6 @@ h2 {
   font-size: 32px;
 }
 
-.json {
-  position: absolute;
-  inset: auto 0 0;
-  display: flex;
-  flex-direction: column;
-  height: 62%;
-  padding: 32px 40px;
-  background: #1d1814;
-  color: #f3ead9;
-  box-shadow: 0 -20px 50px rgb(0 0 0 / 40%);
-}
-
-.json-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 30px;
-}
-
-.json-head .ghost {
-  color: #f3ead9;
-  border-color: rgb(255 255 255 / 30%);
-}
-
-.json-url {
-  margin: 20px 0;
-  color: var(--amber);
-  font-size: 22px;
-  word-break: break-all;
-}
-
-.json pre {
-  flex: 1;
-  margin: 0;
-  overflow: auto;
-  font-size: 22px;
-  line-height: 1.45;
-  user-select: text;
-}
-
-.json pre.json-query {
-  flex: none;
-  margin: 0 0 20px;
-  color: var(--amber-soft);
-}
 
 .preview-banner {
   position: absolute;
@@ -789,4 +744,156 @@ h2 {
 
 .stepper button:disabled {
   opacity: 0.3;
+}
+
+/* ---- Presenter drawer: AEM EDS + Adobe Commerce, both GraphQL ---- */
+.payload {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  height: 70%;
+  padding: 32px 36px 24px;
+  background: #1d1814;
+  color: #f3ead9;
+  box-shadow: 0 -20px 50px rgb(0 0 0 / 40%);
+  border-radius: 28px 28px 0 0;
+}
+
+.payload-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.payload-head h3 {
+  margin: 4px 0 6px;
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-size: 34px;
+  line-height: 1.15;
+}
+
+.payload-eyebrow {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+.payload-sub {
+  margin: 0;
+  font-size: 20px;
+  opacity: 0.75;
+}
+
+.payload-head .ghost {
+  flex: none;
+  color: #f3ead9;
+  border-color: rgb(255 255 255 / 30%);
+}
+
+.payload-grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  min-height: 0;
+}
+
+.src {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 20px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 18px;
+  background: rgb(255 255 255 / 4%);
+}
+
+.src-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 22px;
+}
+
+.src-tag {
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.src.aem .src-tag {
+  background: #eb1000;
+  color: #fff;
+}
+
+.src.commerce .src-tag {
+  background: var(--amber);
+  color: var(--ink);
+}
+
+.src-url {
+  margin: 12px 0 4px;
+  font-size: 15px;
+  color: rgb(243 234 217 / 65%);
+  overflow-wrap: anywhere;
+}
+
+.src-url b {
+  color: var(--amber-soft);
+}
+
+.src-label {
+  margin: 10px 0 6px;
+  font-size: 14px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  opacity: 0.55;
+}
+
+.src pre {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgb(0 0 0 / 35%);
+  font-size: 16px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.src-query {
+  flex: none;
+  color: var(--amber-soft);
+}
+
+.src-resp {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.payload-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  font-size: 18px;
+  opacity: 0.85;
+}
+
+.payload-foot b {
+  color: var(--amber);
+}
+
+.payload-rule {
+  margin-left: auto;
+  opacity: 0.7;
 }
