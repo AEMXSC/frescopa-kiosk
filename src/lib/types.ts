@@ -13,6 +13,7 @@ export interface CommerceProduct {
   price: number;
   currency: string;
   inStock: boolean;
+  lowStock: boolean;
   description: string;
   image: string;
   options: ProductOption[];
@@ -45,6 +46,7 @@ export interface MenuItem {
   price: number;
   currency: string;
   inStock: boolean;
+  lowStock: boolean; // from Commerce; no quantities are exposed
   options: ProductOption[];
   subtitle: string;
   notes: string[];

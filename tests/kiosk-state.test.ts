@@ -13,7 +13,7 @@ import type {
 } from '../src/lib/types.ts';
 
 const prod = (sku: string, price: number, extra: Partial<CommerceProduct> = {}): CommerceProduct => ({
-  sku, name: sku, price, currency: 'USD', inStock: true, description: 'commerce copy', image: '', options: [], ...extra,
+  sku, name: sku, price, currency: 'USD', inStock: true, lowStock: false, description: 'commerce copy', image: '', options: [], ...extra,
 });
 const story = (sku: string, extra: Partial<Story> = {}): Story => ({
   sku, name: 'Story name', price: 17, path: `/roasts/${sku.toLowerCase()}`, schema: 'roast', subtitle: 'Sumatra', notes: ['Cedar'],
@@ -138,4 +138,12 @@ test('basket = Commerce cart + kiosk-side lines; AEM repricing flows into the ba
   s = reducer(s, { type: 'menuLoaded', items, changed: [] });
   assert.equal(s.localLines.length, 0, 'unpublished AEM item drops out');
   assert.equal(reducer(reducer(s, { type: 'open', id: 'HBDR212' }), { type: 'localAdd' }).localLines.length, 0, 'Commerce items never go kiosk-side');
+});
+
+test('stock flags come from Commerce; low stock never shows on sold-out items', () => {
+  const m = mergeItem(prod('POD351', 3.99, { lowStock: true }));
+  assert.equal(m.inStock, true);
+  assert.equal(m.lowStock, true);
+  assert.equal(mergeItem(prod('CSM6002', 799, { inStock: false, lowStock: false })).lowStock, false);
+  assert.equal(aemOnlyItem(story('', { name: 'X', price: 1, path: '/roasts/x' }))?.lowStock, false);
 });

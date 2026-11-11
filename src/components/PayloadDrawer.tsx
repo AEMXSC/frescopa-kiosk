@@ -26,7 +26,7 @@ const commerceQuery = (sku: string) => `{
   productSearch(phrase: "",
     filter: [{ attribute: "sku", eq: "${sku}" }]) {
     items { productView {
-      sku name inStock
+      sku name inStock lowStock
       ... on SimpleProductView {
         price { final { amount { value currency } } } }
       ... on ComplexProductView {

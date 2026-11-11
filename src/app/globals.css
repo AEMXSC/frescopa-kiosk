@@ -897,3 +897,41 @@ h2 {
   margin-left: auto;
   opacity: 0.7;
 }
+
+/* ---- Availability (Adobe Commerce inStock / lowStock) ---- */
+.stock {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 0;
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.stock i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+
+.stock.in i {
+  background: #2e9e5b;
+}
+
+.stock.low i,
+.stock.new i {
+  background: var(--amber);
+}
+
+.stock.out {
+  color: var(--terracotta-deep);
+}
+
+.stock.out i {
+  background: var(--terracotta-deep);
+}
+
+.badge.out.low {
+  background: var(--amber);
+  color: var(--ink);
+}

@@ -26,6 +26,16 @@ function ItemImage({ item, className, width }: { item: MenuItem; className: stri
   );
 }
 
+/** Availability from Adobe Commerce (inStock + lowStock; no quantities exposed). */
+function StockLine({ item }: { item: MenuItem }) {
+  if (item.source === 'aem') {
+    return <p className="stock new"><i />New roast · available at this café</p>;
+  }
+  if (!item.inStock) return <p className="stock out"><i />Sold out · live from Adobe Commerce</p>;
+  if (item.lowStock) return <p className="stock low"><i />Low stock · order soon · live from Adobe Commerce</p>;
+  return <p className="stock in"><i />In stock · live from Adobe Commerce</p>;
+}
+
 function Bar({ title, dispatch }: { title: string; dispatch: Dispatch<Action> }) {
   return (
     <header className="bar">
@@ -100,6 +110,7 @@ export function MenuScreen({ s, dispatch }: Props) {
             <ItemImage item={i} className="tile-img" width={600} />
             {i.featured && <span className="badge">Most loved</span>}
             {!i.inStock && <span className="badge out">Sold out</span>}
+            {i.inStock && i.lowStock && <span className="badge out low">Low stock</span>}
             <span className="tile-origin">{i.subtitle || i.category}</span>
             <span className="tile-name">{i.name}</span>
             <span className="tile-price">
@@ -153,6 +164,7 @@ export function ProductScreen({ s, dispatch, onAdd }: Props & { onAdd: () => voi
             </div>
           </div>
         ))}
+        <StockLine item={item} />
         <div className="buy">
           <Stepper
             qty={qty}

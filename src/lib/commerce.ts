@@ -24,7 +24,7 @@ export const CATALOG_QUERY = `{
   productSearch(phrase: "", page_size: 100) {
     items {
       productView {
-        __typename sku name inStock shortDescription
+        __typename sku name inStock lowStock shortDescription
         images(roles: ["image"]) { url label }
         ... on SimpleProductView { price { final { amount { value currency } } } }
         ... on ComplexProductView {
@@ -67,6 +67,7 @@ interface RawView {
   sku: string;
   name: string;
   inStock: boolean;
+  lowStock?: boolean;
   shortDescription?: string;
   images?: { url: string; label?: string }[];
   price?: { final?: Money };
@@ -88,6 +89,7 @@ export function toCommerceProduct(v: RawView): CommerceProduct | null {
     price: money.value,
     currency: money.currency ?? 'USD',
     inStock: v.inStock,
+    lowStock: v.inStock && v.lowStock === true,
     description: stripHtml(v.shortDescription),
     image: v.images?.[0]?.url ?? '',
     options,
