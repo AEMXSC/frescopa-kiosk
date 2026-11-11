@@ -1,20 +1,17 @@
-import type { Product } from './types';
+import type { Cart, Category, MenuItem } from './types';
+import { CATEGORY_ORDER } from './merge.ts';
 
-export const GRINDS = ['Whole bean', 'Espresso', 'Filter'] as const;
-export const LEVELS = ['All', 'Light', 'Medium', 'Dark'] as const;
-export type Grind = (typeof GRINDS)[number];
-export type Level = (typeof LEVELS)[number];
+export type Filter = 'All' | Category;
 export type View = 'attract' | 'menu' | 'product' | 'cart' | 'pay' | 'done';
 
-export interface CartLine { key: string; id: string; grind: Grind; qty: number }
-
 export interface KioskState {
-  products: Product[];
+  items: MenuItem[];
   view: View;
-  filter: Level;
-  current: string | null;
-  draft: { grind: Grind; qty: number };
-  cart: CartLine[];
+  filter: Filter;
+  current: string | null; // SKU
+  draft: { qty: number; option: string | null };
+  cart: Cart | null; // Adobe Commerce guest cart (source of truth)
+  busy: boolean;
   orderNo: string;
   paidAtCounter: boolean;
   flash: string[];
@@ -22,29 +19,28 @@ export interface KioskState {
 }
 
 export type Action =
-  | { type: 'menuLoaded'; products: Product[]; changed: string[] }
+  | { type: 'menuLoaded'; items: MenuItem[]; changed: string[] }
   | { type: 'go'; view: View }
-  | { type: 'filter'; level: Level }
+  | { type: 'filter'; filter: Filter }
   | { type: 'open'; id: string }
   | { type: 'draft'; patch: Partial<KioskState['draft']> }
-  | { type: 'add' }
-  | { type: 'qty'; key: string; qty: number }
+  | { type: 'busy'; busy: boolean }
+  | { type: 'cartUpdated'; cart: Cart; toast?: string; view?: View }
   | { type: 'checkout'; orderNo: string }
   | { type: 'finish'; paidAtCounter: boolean }
   | { type: 'toast'; text: string }
   | { type: 'clearToast' }
   | { type: 'reset' };
 
-export const MAX_QTY = 9;
-
-export function initialState(products: Product[], view: View = 'attract'): KioskState {
+export function initialState(items: MenuItem[], view: View = 'attract'): KioskState {
   return {
-    products,
+    items,
     view,
     filter: 'All',
     current: null,
-    draft: { grind: GRINDS[0], qty: 1 },
-    cart: [],
+    draft: { qty: 1, option: null },
+    cart: null,
+    busy: false,
     orderNo: '',
     paidAtCounter: false,
     flash: [],
@@ -52,83 +48,77 @@ export function initialState(products: Product[], view: View = 'attract'): Kiosk
   };
 }
 
-export const findProduct = (s: KioskState, id: string | null) => s.products.find((p) => p.id === id);
+export const findItem = (s: KioskState, id: string | null) => s.items.find((i) => i.id === id);
 
-export const cartTotal = (s: KioskState) => s.cart.reduce((sum, l) => {
-  const p = findProduct(s, l.id);
-  return p ? sum + p.price * l.qty : sum;
-}, 0);
+/** Categories that actually have items, in display order. */
+export const filtersFor = (items: MenuItem[]): Filter[] => [
+  'All', ...CATEGORY_ORDER.filter((c) => items.some((i) => i.category === c)),
+];
 
-export const cartCount = (s: KioskState) => s.cart.reduce((n, l) => n + l.qty, 0);
+/** Resolve a deep link: a SKU, or the AEM story path that enriches one. */
+export const resolveDeepLink = (items: MenuItem[], ref: string) => items
+  .find((i) => i.sku === ref || (i.storyPath && i.storyPath === ref))?.id ?? null;
 
-/** Fingerprint of what's on screen for a product, for change detection. */
-export const fingerprint = (p: Product) => JSON.stringify(p);
+export const fingerprint = (i: MenuItem) => JSON.stringify(i);
 
-export function diffMenus(before: Product[], after: Product[]): string[] {
+export function diffMenus(before: MenuItem[], after: MenuItem[]): string[] {
   if (!before.length) return [];
-  const prev = new Map(before.map((p) => [p.id, fingerprint(p)]));
-  return after.filter((p) => prev.get(p.id) !== fingerprint(p)).map((p) => p.id);
+  const prev = new Map(before.map((i) => [i.id, fingerprint(i)]));
+  return after.filter((i) => prev.get(i.id) !== fingerprint(i)).map((i) => i.id);
 }
 
 export function reducer(s: KioskState, a: Action): KioskState {
   switch (a.type) {
     case 'menuLoaded':
-      return {
-        ...s,
-        products: a.products,
-        flash: a.changed,
-        // Drop cart lines whose product was removed from the menu.
-        cart: s.cart.filter((l) => a.products.some((p) => p.id === l.id)),
-      };
+      return { ...s, items: a.items, flash: a.changed };
     case 'go':
       return { ...s, view: a.view };
     case 'filter':
-      return { ...s, filter: a.level };
-    case 'open':
-      return { ...s, view: 'product', current: a.id, draft: { grind: GRINDS[0], qty: 1 } };
+      return { ...s, filter: a.filter };
+    case 'open': {
+      const item = s.items.find((i) => i.id === a.id);
+      if (!item) return s;
+      const option = item.options[0]?.values[0]?.id ?? null;
+      return { ...s, view: 'product', current: a.id, draft: { qty: 1, option } };
+    }
     case 'draft':
       return { ...s, draft: { ...s.draft, ...a.patch } };
-    case 'add': {
-      if (!s.current) return s;
-      const { grind, qty } = s.draft;
-      const key = `${s.current}|${grind}`;
-      const exists = s.cart.some((l) => l.key === key);
-      const cart = exists
-        ? s.cart.map((l) => (l.key === key ? { ...l, qty: Math.min(MAX_QTY, l.qty + qty) } : l))
-        : [...s.cart, { key, id: s.current, grind, qty }];
-      const name = findProduct(s, s.current)?.name ?? 'item';
-      return { ...s, cart, view: 'menu', current: null, toast: `Added ${qty} × ${name}` };
-    }
-    case 'qty':
+    case 'busy':
+      return { ...s, busy: a.busy };
+    case 'cartUpdated':
       return {
         ...s,
-        cart: a.qty < 1
-          ? s.cart.filter((l) => l.key !== a.key)
-          : s.cart.map((l) => (l.key === a.key ? { ...l, qty: Math.min(MAX_QTY, a.qty) } : l)),
+        cart: a.cart,
+        busy: false,
+        toast: a.toast ?? s.toast,
+        ...(a.view ? { view: a.view, current: a.view === 'menu' ? null : s.current } : {}),
       };
     case 'checkout':
       return { ...s, view: 'pay', orderNo: a.orderNo };
     case 'finish':
       return { ...s, view: 'done', paidAtCounter: a.paidAtCounter };
     case 'toast':
-      return { ...s, toast: a.text };
+      return { ...s, toast: a.text, busy: false };
     case 'clearToast':
       return { ...s, toast: '', flash: [] };
     case 'reset':
-      return initialState(s.products);
+      return initialState(s.items);
     default:
       return s;
   }
 }
 
-export function newOrderNo(random = Math.random): string {
+/** Short, speakable pickup code derived from the Commerce cart id. */
+export function orderCode(cartId: string): string {
   const letters = 'ABCDEFGHJKLMNPRSTUVWXYZ';
-  return `${letters[Math.floor(random() * letters.length)]}${Math.floor(random() * 90) + 10}`;
+  let h = 0;
+  for (let i = 0; i < cartId.length; i += 1) h = (h * 31 + cartId.charCodeAt(i)) >>> 0;
+  return `${letters[h % letters.length]}${(Math.floor(h / letters.length) % 90) + 10}`;
 }
 
-export const money = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n);
+export const money = (n: number, currency = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(n);
 
-/** EDS media supports on-the-fly resizing via query params. */
+/** EDS media supports on-the-fly resizing via query params; other URLs pass through. */
 export function imageSrc(url: string, width = 750): string {
   if (!url) return '';
   try {

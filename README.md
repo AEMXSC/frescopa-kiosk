@@ -1,55 +1,63 @@
 # Fréscopa Roast Bar: headless ordering kiosk
 
-A touch ordering kiosk built with Next.js. All of its content comes from **AEM structured content** in Document Authoring. Marketing edits roasts in a form in DA, and this app only reads the result through queries.
+A touch ordering kiosk built with Next.js. It sells the **real Adobe Commerce catalog** (Adobe Commerce Optimizer storefront API) and enriches products with **AEM structured content** from Document Authoring. The two are joined by SKU.
+
+| Owner | Owns |
+|---|---|
+| **Adobe Commerce** | SKU, name, price, stock, purchasable options (for example The Atelier's Finish), and the **cart** |
+| **AEM** (DA structured content) | Story, headline, highlights or tasting notes, imagery, the "featured" flag. Any record with a `sku` field counts (schemas `roast` and `product-story`). |
 
 ```
-DA form editor ──publish──▶ AEM structured content
-                                │
-     GraphQL (query index) ─────┤  sc-api.adobeaem.workers.dev
-     per-record JSON ───────────┘  da-sc.adobeaem.workers.dev
-                                │
-                    /api/menu  (this app's own backend route)
-                                │
-             Kiosk UI (React, PWA) polls every 15 s
+Adobe Commerce ──GraphQL productSearch──────┐
+                                            ├─ /api/menu (merge by SKU) ─┐
+AEM structured content ──GraphQL + da-sc────┘                            ├─ Kiosk UI (React, PWA)
+Adobe Commerce ──createGuestCart / addProductsToCart ── /api/cart ───────┘
 ```
 
-The same records also render on the EDS site: https://main--frescopa26--aemxsc.aem.live/our-roasts
+- **The cart is a real Commerce guest cart.** The kiosk **does not place orders**: payment happens on the phone (QR code) or at the counter.
+- **Commerce wins on facts.** Name, price and stock come from Commerce even if the AEM record says otherwise. Sold-out products can't be added.
+- **AEM wins on experience.** Story, images and "featured" come from AEM. Products without an AEM story fall back to Commerce copy and a category placeholder.
 
-## The query
+The same AEM records also render on the EDS site: https://main--frescopa26--aemxsc.aem.live/our-roasts
+
+## The queries
+
+**Commerce** (POST to the storefront GraphQL endpoint, with the store headers in [src/lib/commerce.ts](src/lib/commerce.ts)):
 
 ```graphql
-{
-  results(q: "schemaName:roast", limit: 100) {
-    total
-    data { path lastModified metadata data }
-  }
-}
+{ productSearch(phrase: "", page_size: 100) { items { productView { sku name inStock ... } } } }
 ```
 
-Send it as `GET …/live/aemxsc/frescopa26/query.json?q=<graphql>`. **Don't POST** to that URL: a POST rebuilds the index. Each record is then re-read from `da-sc` so a publish shows up even before the index catches up. See [src/lib/aem.ts](src/lib/aem.ts).
+**AEM** (one per schema; GET with the document in `q`):
+
+```graphql
+{ results(q: "schemaName:product-story", limit: 200) { total data { path metadata data } } }
+```
+
+Send the AEM query as `GET …/live/aemxsc/frescopa26/query.json?q=<graphql>`. **Don't POST** to that URL: a POST rebuilds the index. Each record is then re-read from `da-sc` so a publish shows up even before the index catches up. A 404 there means unpublished, so the story is dropped. See [src/lib/aem.ts](src/lib/aem.ts).
 
 ## URL parameters
 
 | Param | Effect |
 |---|---|
 | `?start=menu` | Skip the attract loop |
-| `?product=/roasts/<slug>` | Open one roast directly |
-| `?tier=preview` | Show previewed (unpublished) content. The default is `live`. |
+| `?product=<SKU or story path>` | Open one product directly (`CSM6001` or `/product-stories/the-atelier`) |
+| `?tier=preview` | Use previewed (unpublished) AEM stories. Commerce data is always live. The default is `live`. |
 | `?poll=10` | Seconds between syncs (default 15) |
 
-Press **J**, or tap the status pill, to show the GraphQL query and the JSON behind the screen.
+Press **J**, or tap the status pill, to show the Commerce and AEM payloads behind the screen.
 
 ## Develop
 
 ```
 npm install
 npm run dev        # http://localhost:3000
-npm test           # reducer unit tests (node --test)
+npm test           # merge, cart validation and state tests (node --test)
 npm run build
 ```
 
-Optional environment variables: `AEM_SC_API`, `AEM_DA_SC`, `AEM_ORG`, `AEM_SITE`. The defaults point to `aemxsc/frescopa26`.
+Optional environment variables: `COMMERCE_ENDPOINT`, `COMMERCE_STORE`, `COMMERCE_STORE_CODE`, `COMMERCE_STORE_VIEW`, `COMMERCE_WEBSITE`, `AEM_SC_API`, `AEM_DA_SC`, `AEM_ORG`, `AEM_SITE`. The defaults point to the frescopa.coffee Commerce tenant and `aemxsc/frescopa26`.
 
 ## Caveats
-- The Structured Content API and its GraphQL are an experimental worker from David Nuescheler, not a supported product API. The endpoints may change, which is why they're isolated in `src/lib/aem.ts`.
-- The checkout and payment QR code are mocks. No real orders or payments are made.
+- The AEM Structured Content API and its GraphQL are an experimental worker from David Nuescheler, not a supported product API. The endpoints may change, which is why they're isolated in `src/lib/aem.ts`.
+- The Commerce tenant is the shared frescopa.coffee demo store. The kiosk creates guest carts but never places orders.

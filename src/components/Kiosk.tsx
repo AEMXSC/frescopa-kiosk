@@ -3,9 +3,9 @@
 import {
   useCallback, useEffect, useReducer, useRef, useState,
 } from 'react';
-import type { Menu, Tier } from '@/lib/types';
+import type { Cart, Menu, Tier } from '@/lib/types';
 import {
-  diffMenus, initialState, newOrderNo, reducer, cartTotal, findProduct, type View,
+  diffMenus, findItem, initialState, orderCode, reducer, resolveDeepLink, type View,
 } from '@/lib/kiosk-state';
 import {
   Attract, CartScreen, DoneScreen, IdleOverlay, MenuScreen, PayScreen, ProductScreen,
@@ -17,7 +17,7 @@ const IDLE_COUNTDOWN = 10;
 const SLIDE_MS = 5_000;
 const DONE_MS = 12_000;
 const TOAST_MS = 4_000;
-const PAY_BASE = 'https://main--frescopa26--aemxsc.aem.live/our-roasts';
+const PAY_BASE = 'https://www.frescopa.coffee/shop';
 
 interface Props {
   initialMenu: Menu | null;
@@ -27,13 +27,24 @@ interface Props {
   pollSeconds: number;
 }
 
+async function cartCall(method: 'POST' | 'PATCH', body: unknown): Promise<Cart> {
+  const resp = await fetch('/api/cart', {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const json = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(json.error ?? 'Our store is not responding right now.');
+  return json as Cart;
+}
+
 export default function Kiosk({
   initialMenu, tier, startView, startProduct, pollSeconds,
 }: Props) {
   const [s, dispatch] = useReducer(reducer, undefined, () => {
-    const start = initialState(initialMenu?.products ?? [], startView);
-    // Deep link (e.g. from DA): ?product=/roasts/<slug> opens that roast directly.
-    return startProduct ? reducer(start, { type: 'open', id: startProduct }) : start;
+    const items = initialMenu?.items ?? [];
+    const start = initialState(items, startView);
+    // Deep link (e.g. from DA Channel Preview): ?product=<sku or story path>.
+    const id = startProduct ? resolveDeepLink(items, startProduct) : null;
+    return id ? reducer(start, { type: 'open', id }) : start;
   });
   const [menu, setMenu] = useState<Menu | null>(initialMenu);
   const [syncedAt, setSyncedAt] = useState(() => (initialMenu ? Date.now() : 0));
@@ -44,25 +55,26 @@ export default function Kiosk({
   const [showJson, setShowJson] = useState(false);
   const [scale, setScale] = useState(0.4);
   const lastTouch = useRef(Date.now());
-  const products = useRef(s.products);
-  products.current = s.products;
+  const latest = useRef(s);
+  latest.current = s;
 
-  /* ---- Content sync: poll the BFF, diff, flash what changed ---- */
+  /* ---- Menu sync: poll the BFF (Commerce + AEM), diff, flash changes ---- */
   const sync = useCallback(async () => {
     try {
       const resp = await fetch(`/api/menu?tier=${tier}`, { cache: 'no-store' });
       if (!resp.ok) throw new Error(`menu ${resp.status}`);
       const next = (await resp.json()) as Menu;
-      const changed = diffMenus(products.current, next.products);
-      const removed = products.current.filter((p) => !next.products.some((n) => n.id === p.id));
+      const before = latest.current.items;
+      const changed = diffMenus(before, next.items);
+      const removed = before.filter((i) => !next.items.some((n) => n.id === i.id));
       setMenu(next);
       setSyncedAt(Date.now());
       setSyncError(false);
-      if (changed.length || removed.length || !products.current.length) {
-        dispatch({ type: 'menuLoaded', products: next.products, changed });
+      if (changed.length || removed.length || !before.length) {
+        dispatch({ type: 'menuLoaded', items: next.items, changed });
       }
       if (changed.length || removed.length) {
-        const names = [...next.products.filter((p) => changed.includes(p.id)), ...removed].map((p) => p.name);
+        const names = [...next.items.filter((i) => changed.includes(i.id)), ...removed].map((i) => i.name);
         dispatch({ type: 'toast', text: `Menu updated · ${names.join(', ')}` });
       }
     } catch (error) {
@@ -76,6 +88,43 @@ export default function Kiosk({
     const id = setInterval(sync, pollSeconds * 1000);
     return () => clearInterval(id);
   }, [sync, pollSeconds, initialMenu]);
+
+  /* ---- Real Adobe Commerce cart ---- */
+  const addToCart = useCallback(async () => {
+    const st = latest.current;
+    const item = findItem(st, st.current);
+    if (!item || st.busy) return;
+    dispatch({ type: 'busy', busy: true });
+    try {
+      const cart = await cartCall('POST', {
+        cartId: st.cart?.id,
+        sku: item.sku,
+        qty: st.draft.qty,
+        ...(item.options.length && st.draft.option ? { option: st.draft.option } : {}),
+      });
+      dispatch({
+        type: 'cartUpdated', cart, view: 'menu', toast: `Added ${st.draft.qty} × ${item.name}`,
+      });
+    } catch (error) {
+      dispatch({ type: 'toast', text: (error as Error).message });
+    }
+  }, []);
+
+  const setQty = useCallback(async (uid: string, qty: number) => {
+    const st = latest.current;
+    if (!st.cart || st.busy) return;
+    dispatch({ type: 'busy', busy: true });
+    try {
+      const cart = await cartCall('PATCH', { cartId: st.cart.id, uid, qty: Math.max(0, qty) });
+      dispatch({ type: 'cartUpdated', cart });
+    } catch (error) {
+      dispatch({ type: 'toast', text: (error as Error).message });
+    }
+  }, []);
+
+  const checkout = () => {
+    if (s.cart) dispatch({ type: 'checkout', orderNo: orderCode(s.cart.id) });
+  };
 
   /* ---- Clocks: status pill, attract slideshow, idle countdown ---- */
   useEffect(() => {
@@ -138,23 +187,22 @@ export default function Kiosk({
     };
   }, []);
 
-  const checkout = () => dispatch({ type: 'checkout', orderNo: newOrderNo() });
-  const payUrl = `${PAY_BASE}?order=${s.orderNo}&total=${cartTotal(s).toFixed(2)}`;
+  const payUrl = `${PAY_BASE}?kiosk_order=${s.orderNo}`;
   const ago = syncedAt ? Math.max(0, Math.round((now - syncedAt) / 1000)) : null;
-  const current = findProduct(s, s.current);
+  const current = findItem(s, s.current);
 
   const screens: Record<View, React.ReactNode> = {
     attract: <Attract s={s} dispatch={dispatch} slide={slide} />,
     menu: <MenuScreen s={s} dispatch={dispatch} />,
-    product: <ProductScreen s={s} dispatch={dispatch} />,
-    cart: <CartScreen s={s} dispatch={dispatch} onCheckout={checkout} />,
+    product: <ProductScreen s={s} dispatch={dispatch} onAdd={addToCart} />,
+    cart: <CartScreen s={s} dispatch={dispatch} onCheckout={checkout} onQty={setQty} />,
     pay: <PayScreen s={s} dispatch={dispatch} payUrl={payUrl} />,
     done: <DoneScreen s={s} dispatch={dispatch} />,
   };
 
   return (
     <main className="stage" style={{ '--scale': scale } as React.CSSProperties} aria-live="polite">
-      {s.products.length || s.view !== 'attract'
+      {s.items.length || s.view !== 'attract'
         ? screens[s.view]
         : <p className="boot">{syncError ? 'The menu is unavailable. Retrying…' : 'Loading the menu…'}</p>}
 
@@ -162,21 +210,28 @@ export default function Kiosk({
         type="button"
         className={`status${syncError ? ' err' : ''}`}
         onClick={(e) => { e.stopPropagation(); setShowJson((v) => !v); }}
-        title="Show the AEM content behind this screen"
+        title="Show the Commerce + AEM data behind this screen"
       >
         <i />
-        {syncError ? 'Offline · showing last menu' : `AEM ${tier} · GraphQL · synced ${ago ?? '–'}s ago`}
+        {syncError ? 'Offline · showing last menu' : `Adobe Commerce + AEM ${tier} · synced ${ago ?? '–'}s ago`}
       </button>
 
       {showJson && menu && (
         <aside className="json">
           <div className="json-head">
-            <strong>Headless payload from AEM</strong>
+            <strong>Headless payload: Commerce owns price, AEM owns story</strong>
             <button type="button" className="ghost" onClick={() => setShowJson(false)}>Close</button>
           </div>
-          <code className="json-url">GET {menu.source.endpoint}</code>
-          <pre className="json-query">{menu.source.graphql}</pre>
-          <pre>{JSON.stringify(current ? menu.raw[current.id] : menu.products, null, 2)}</pre>
+          <code className="json-url">POST {menu.source.commerceEndpoint}</code>
+          <code className="json-url">GET {menu.source.aemEndpoint}</code>
+          <pre>
+            {JSON.stringify(current ? menu.raw[current.id] : {
+              commerceQuery: menu.source.commerceQuery,
+              aemQuery: menu.source.aemQuery,
+              items: menu.items.length,
+              withStory: menu.items.filter((i) => i.storyPath).length,
+            }, null, 2)}
+          </pre>
         </aside>
       )}
       {tier === 'preview' && (

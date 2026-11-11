@@ -1,32 +1,32 @@
 /**
- * AEM structured content client (server-side only).
+ * AEM structured content client (server-side only): the story layer.
  *
- * Catalogue: one GraphQL query against the Structured Content API query index
- *   https://www.aem.live/docs/ew/developing/structured-content-api
- * Freshness: each record is re-read from the da-sc delivery endpoint, which
- *   serves the published record directly, so a publish reaches the kiosk even
- *   before the index catches up.
+ * Any structured content record with a `sku` field enriches that Commerce
+ * product (roast, product-story, …). One GraphQL query per schema against the
+ * Structured Content API query index, then each record is re-read from da-sc,
+ * which serves the published record directly, so a publish reaches the kiosk
+ * even before the index catches up. A 404 there means unpublished: drop it.
  *
  * Note: GraphQL is sent as GET with the document in `q`. A POST to query.json
  * rebuilds the index instead, so never POST here.
  */
 import 'server-only';
 
-import type { Menu, Product, Tier } from './types';
-
-export type { Menu, Product, Tier };
+import type { Story, Tier } from './types';
 
 const SC_API = process.env.AEM_SC_API ?? 'https://sc-api.adobeaem.workers.dev';
 const DA_SC = process.env.AEM_DA_SC ?? 'https://da-sc.adobeaem.workers.dev';
 const ORG = process.env.AEM_ORG ?? 'aemxsc';
 const SITE = process.env.AEM_SITE ?? 'frescopa26';
-const SCHEMA = 'roast';
+const SCHEMAS = ['roast', 'product-story'];
 const TIMEOUT_MS = 8000;
 
-export const GRAPHQL = `{
-  results(q: "schemaName:${SCHEMA}", limit: 100) {
+export const AEM_ENDPOINT = `${SC_API}/<tier>/${ORG}/${SITE}/query.json?q=<graphql>`;
+
+export const storyQuery = (schema: string) => `{
+  results(q: "schemaName:${schema}", limit: 200) {
     total
-    data { path lastModified metadata data }
+    data { path metadata data }
   }
 }`;
 
@@ -45,60 +45,58 @@ async function getJson<T>(url: string): Promise<T> {
   return resp.json() as Promise<T>;
 }
 
-const str = (v: unknown) => (typeof v === 'string' ? v : '');
+const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
-export function toProduct(path: string, data: Record<string, unknown> | undefined): Product | null {
-  if (!data) return null;
-  const price = Number(data.price);
-  const name = str(data.name);
-  if (!name || !Number.isFinite(price)) return null;
-  const image = str(data.image);
+export function toStory(path: string, schema: string, d: Record<string, unknown> | undefined): Story | null {
+  const sku = str(d?.sku);
+  if (!d || !sku) return null;
+  const image = str(d.image);
+  const notes = Array.isArray(d.tastingNotes) ? d.tastingNotes : d.highlights;
   return {
-    id: path,
-    name,
-    origin: str(data.origin),
-    roastLevel: str(data.roastLevel),
-    notes: Array.isArray(data.tastingNotes) ? data.tastingNotes.filter((n): n is string => typeof n === 'string') : [],
-    description: str(data.description),
+    sku,
+    path,
+    schema,
+    subtitle: str(d.origin) || str(d.headline),
+    notes: Array.isArray(notes) ? notes.filter((n): n is string => typeof n === 'string') : [],
+    description: str(d.description) || str(d.story),
     image: image.startsWith('https://') ? image : '',
-    imageAlt: str(data.imageAlt) || name,
-    price,
-    bagSize: str(data.bagSize),
-    featured: data.featured === true,
+    imageAlt: str(d.imageAlt) || str(d.name) || sku,
+    featured: d.featured === true,
   };
 }
 
-export async function getMenu(tier: Tier = 'live'): Promise<Menu> {
+async function schemaStories(tier: Tier, schema: string) {
   const url = new URL(`${SC_API}/${tier}/${ORG}/${SITE}/query.json`);
-  url.searchParams.set('q', GRAPHQL);
-  const result = await getJson<{ total: number; data: ScRecord[] }>(url.href);
-  const records = (result.data ?? []).filter((r) => r.metadata?.schemaName === SCHEMA);
-
-  const fresh = await Promise.all(records.map(async (r) => {
+  url.searchParams.set('q', storyQuery(schema));
+  const index = await getJson<{ data: ScRecord[] }>(url.href);
+  const records = (index.data ?? []).filter((r) => r.metadata?.schemaName === schema && r.data?.sku);
+  return Promise.all(records.map(async (r) => {
     try {
-      const rec = await getJson<ScRecord>(`${DA_SC}/${tier}/${ORG}/${SITE}${r.path}`);
-      return { path: r.path, record: rec };
+      const fresh = await getJson<ScRecord>(`${DA_SC}/${tier}/${ORG}/${SITE}${r.path}`);
+      return { story: toStory(r.path, schema, fresh.data), raw: fresh };
     } catch (error) {
-      // 404 = unpublished (or un-previewed): drop it even if the index lags.
-      if (error instanceof NotFound) return null;
-      return { path: r.path, record: r }; // transient error: use the index copy
+      if (error instanceof NotFound) return { story: null, raw: null };
+      return { story: toStory(r.path, schema, r.data), raw: r };
     }
   }));
+}
 
-  const found = fresh.filter((f): f is { path: string; record: ScRecord } => f !== null);
-  const products = found
-    .map(({ path, record }) => toProduct(path, record.data))
-    .filter((p): p is Product => p !== null)
-    .sort((a, b) => Number(b.featured) - Number(a.featured) || a.name.localeCompare(b.name));
-
-  return {
-    products,
-    source: {
-      graphql: GRAPHQL,
-      endpoint: `${SC_API}/${tier}/${ORG}/${SITE}/query.json?q=<graphql>`,
-      record: `${DA_SC}/${tier}/${ORG}/${SITE}/<path>`,
-      fetchedAt: new Date().toISOString(),
-    },
-    raw: Object.fromEntries(found.map(({ path, record }) => [path, record])),
-  };
+/** Stories keyed by SKU. A failing schema is skipped so Commerce still sells. */
+export async function getStories(tier: Tier): Promise<{ stories: Map<string, Story>; raw: Record<string, unknown> }> {
+  const results = await Promise.allSettled(SCHEMAS.map((s) => schemaStories(tier, s)));
+  const stories = new Map<string, Story>();
+  const raw: Record<string, unknown> = {};
+  results.forEach((r, i) => {
+    if (r.status === 'rejected') {
+      console.warn(`aem: ${SCHEMAS[i]} stories unavailable`, r.reason);
+      return;
+    }
+    r.value.forEach(({ story, raw: rec }) => {
+      if (story && !stories.has(story.sku)) {
+        stories.set(story.sku, story);
+        raw[story.sku] = rec;
+      }
+    });
+  });
+  return { stories, raw };
 }

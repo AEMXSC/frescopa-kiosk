@@ -1,0 +1,50 @@
+/**
+ * Merge rule (pure, unit-tested):
+ *   Commerce owns  → sku, name, price, currency, stock, purchasable options
+ *   AEM owns       → story: subtitle, notes, description, image, featured
+ * When AEM has no story for a SKU, Commerce's own description/image are used.
+ */
+import type { Category, CommerceProduct, MenuItem, Story } from './types';
+
+const PREFIXES: [RegExp, Category][] = [
+  [/^CSM/i, 'Machines'],
+  [/^(HB|COF)/i, 'Coffee'],
+  [/^POD/i, 'Pods'],
+  [/^TEA/i, 'Tea'],
+];
+
+export const CATEGORY_ORDER: Category[] = ['Machines', 'Coffee', 'Pods', 'Tea', 'Accessories'];
+
+export function categoryFor(sku: string): Category {
+  return PREFIXES.find(([re]) => re.test(sku))?.[1] ?? 'Accessories';
+}
+
+export function mergeItem(p: CommerceProduct, s?: Story): MenuItem {
+  return {
+    id: p.sku,
+    sku: p.sku,
+    name: p.name,
+    category: categoryFor(p.sku),
+    price: p.price,
+    currency: p.currency,
+    inStock: p.inStock,
+    options: p.options,
+    subtitle: s?.subtitle ?? '',
+    notes: s?.notes ?? [],
+    description: s?.description || p.description,
+    image: s?.image || p.image,
+    imageAlt: s?.imageAlt || p.name,
+    featured: s?.featured ?? false,
+    storyPath: s?.path ?? '',
+  };
+}
+
+/** Featured first, then in-stock, then category order, then name. */
+export function mergeMenu(products: CommerceProduct[], stories: Map<string, Story>): MenuItem[] {
+  return products
+    .map((p) => mergeItem(p, stories.get(p.sku)))
+    .sort((a, b) => Number(b.featured) - Number(a.featured)
+      || Number(b.inStock) - Number(a.inStock)
+      || CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category)
+      || a.name.localeCompare(b.name));
+}

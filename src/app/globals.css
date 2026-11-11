@@ -206,7 +206,8 @@ h2 {
 /* ---- Menu ---- */
 .chips {
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 14px;
   padding: 16px 60px 32px;
 }
 
@@ -748,4 +749,44 @@ h2 {
   text-align: center;
   text-transform: uppercase;
   pointer-events: none;
+}
+
+/* ---- Commerce states ---- */
+.tile.soldout .tile-img,
+.tile.soldout .tile-name,
+.tile.soldout .tile-price {
+  opacity: 0.45;
+}
+
+.badge.out {
+  left: auto;
+  right: 20px;
+  background: var(--charcoal);
+  color: var(--paper);
+}
+
+.ph.cat-machines {
+  background: linear-gradient(135deg, var(--paper-3), var(--terracotta));
+  color: var(--paper);
+}
+
+.ph.cat-coffee {
+  background: linear-gradient(135deg, var(--paper-3), var(--burgundy));
+  color: var(--paper);
+}
+
+.ph.cat-pods {
+  background: linear-gradient(135deg, var(--paper-2), var(--amber));
+}
+
+.ph.cat-tea {
+  background: linear-gradient(135deg, var(--paper-2), var(--amber-soft));
+}
+
+.ph.cat-accessories {
+  background: linear-gradient(135deg, var(--paper), var(--paper-3));
+}
+
+.stepper button:disabled {
+  opacity: 0.3;
 }

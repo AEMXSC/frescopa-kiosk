@@ -1,5 +1,5 @@
 import Kiosk from '@/components/Kiosk';
-import { getMenu } from '@/lib/aem';
+import { getMenu } from '@/lib/menu';
 import type { Menu, Tier } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +17,8 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
   } catch (error) {
     console.error('page: initial menu failed, client will retry', error);
   }
-  const product = typeof params.product === 'string' && /^\/[a-z0-9/-]+$/.test(params.product)
+  // ?product= accepts a Commerce SKU (CSM6001) or an AEM story path (/roasts/x).
+  const product = typeof params.product === 'string' && /^\/?[A-Za-z0-9/-]{2,80}$/.test(params.product)
     ? params.product : undefined;
   return (
     <Kiosk
