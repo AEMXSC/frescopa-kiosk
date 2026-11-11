@@ -49,12 +49,12 @@ test('merge: Commerce owns name/price/stock, AEM owns story and imagery', () => 
   assert.equal(bare.storyPath, '');
 });
 
-test('merge order: featured, then in-stock, then category', () => {
+test('merge order: coffee and tea first, then featured, then in-stock', () => {
   const out = mergeMenu(
     [prod('TEA103', 7), prod('CSM6002', 799, { inStock: false }), prod('CSM6001', 2199), prod('HBDR212', 15)],
     new Map([['HBDR212', story('HBDR212')]]),
   ).map((i) => i.sku);
-  assert.deepEqual(out, ['HBDR212', 'CSM6001', 'TEA103', 'CSM6002']);
+  assert.deepEqual(out, ['HBDR212', 'TEA103', 'CSM6001', 'CSM6002']);
 });
 
 test('open preselects the first Commerce option; cart updates are immutable', () => {
@@ -78,7 +78,7 @@ test('reset clears the Commerce cart but keeps the menu', () => {
 });
 
 test('filters only list categories that have items; deep links resolve SKU or story path', () => {
-  assert.deepEqual(filtersFor(items), ['All', 'Machines', 'Coffee']);
+  assert.deepEqual(filtersFor(items), ['All', 'Coffee', 'Machines']);
   const withStory = mergeMenu([prod('HBDR212', 15)], new Map([['HBDR212', story('HBDR212')]]));
   assert.equal(resolveDeepLink(withStory, 'HBDR212'), 'HBDR212');
   assert.equal(resolveDeepLink(withStory, '/roasts/hbdr212'), 'HBDR212');

@@ -13,7 +13,8 @@ const PREFIXES: [RegExp, Category][] = [
   [/^TEA/i, 'Tea'],
 ];
 
-export const CATEGORY_ORDER: Category[] = ['Machines', 'Coffee', 'Pods', 'Tea', 'Accessories'];
+/** Drinks lead: coffee and tea first, then pods, machines, accessories. */
+export const CATEGORY_ORDER: Category[] = ['Coffee', 'Tea', 'Pods', 'Machines', 'Accessories'];
 
 export function categoryFor(sku: string): Category {
   return PREFIXES.find(([re]) => re.test(sku))?.[1] ?? 'Accessories';
@@ -66,7 +67,7 @@ export function aemOnlyItem(s: Story): MenuItem | null {
   };
 }
 
-/** Featured first, then in-stock, then category order, then name. */
+/** Category order first, then featured, then in-stock, then name. */
 export function mergeMenu(
   products: CommerceProduct[],
   stories: Map<string, Story>,
@@ -74,8 +75,8 @@ export function mergeMenu(
 ): MenuItem[] {
   const aemOnly = extras.map(aemOnlyItem).filter((i): i is MenuItem => i !== null);
   return [...products.map((p) => mergeItem(p, stories.get(p.sku))), ...aemOnly]
-    .sort((a, b) => Number(b.featured) - Number(a.featured)
+    .sort((a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category)
+      || Number(b.featured) - Number(a.featured)
       || Number(b.inStock) - Number(a.inStock)
-      || CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category)
       || a.name.localeCompare(b.name));
 }
