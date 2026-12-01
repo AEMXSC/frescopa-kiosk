@@ -55,6 +55,7 @@ export interface MenuItem {
   imageAlt: string;
   featured: boolean;
   storyPath: string; // '' when AEM has no story for this SKU
+  storySchema: string; // the story's model (roast, product-story); '' without a story
 }
 
 export interface Menu {

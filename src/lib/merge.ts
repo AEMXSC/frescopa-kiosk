@@ -39,6 +39,7 @@ export function mergeItem(p: CommerceProduct, s?: Story): MenuItem {
     imageAlt: s?.imageAlt || p.name,
     featured: s?.featured ?? false,
     storyPath: s?.path ?? '',
+    storySchema: s?.schema ?? '',
   };
 }
 
@@ -66,6 +67,7 @@ export function aemOnlyItem(s: Story): MenuItem | null {
     imageAlt: s.imageAlt,
     featured: s.featured,
     storyPath: s.path,
+    storySchema: s.schema,
   };
 }
 
