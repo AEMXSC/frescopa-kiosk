@@ -8,6 +8,7 @@ import { MAX_QTY } from '@/lib/cart-input';
 import {
   basketCount, basketTotal, filtersFor, findItem, imageSrc, money, type Action, type KioskState,
 } from '@/lib/kiosk-state';
+import { fieldAttrs, recordAttrs } from '@/lib/sc-studio';
 
 interface Props { s: KioskState; dispatch: Dispatch<Action> }
 
@@ -17,7 +18,7 @@ function Logo({ dark = false }: { dark?: boolean }) {
 
 function ItemImage({ item, className, width }: { item: MenuItem; className: string; width: number }) {
   if (item.image) {
-    return <img className={className} src={imageSrc(item.image, width)} alt={item.imageAlt} draggable={false} />;
+    return <img className={className} src={imageSrc(item.image, width)} alt={item.imageAlt} draggable={false} {...fieldAttrs(item, 'image')} />;
   }
   return (
     <div className={`${className} ph cat-${item.category.toLowerCase()}`}>
@@ -64,14 +65,14 @@ export function Attract({ s, dispatch, slide }: Props & { slide: number }) {
   const slides = featured.length ? featured : withImages;
   const item = slides.length ? slides[slide % slides.length] : null;
   return (
-    <section className="view attract" onClick={() => dispatch({ type: 'go', view: 'menu' })}>
+    <section className="view attract" onClick={() => dispatch({ type: 'go', view: 'menu' })} {...(item ? recordAttrs(item) : {})}>
       {item && <img key={item.id} className="attract-bg" src={imageSrc(item.image, 1200)} alt="" />}
       <div className="attract-shade" />
       <header className="attract-top"><Logo dark /></header>
       {item && (
         <div className="attract-copy">
           <p className="eyebrow">{item.featured ? 'Most loved' : item.category}</p>
-          <h1>{item.name}</h1>
+          <h1 {...fieldAttrs(item, 'name')}>{item.name}</h1>
           <p className="attract-notes">{item.notes.length ? item.notes.join(' · ') : money(item.price, item.currency)}</p>
         </div>
       )}
@@ -106,13 +107,14 @@ export function MenuScreen({ s, dispatch }: Props) {
             type="button"
             className={`tile${s.flash.includes(i.id) ? ' flash' : ''}${i.inStock ? '' : ' soldout'}`}
             onClick={() => dispatch({ type: 'open', id: i.id })}
+            {...recordAttrs(i)}
           >
             <ItemImage item={i} className="tile-img" width={600} />
             {i.featured && <span className="badge">Most loved</span>}
             {!i.inStock && <span className="badge out">Sold out</span>}
             {i.inStock && i.lowStock && <span className="badge out low">Low stock</span>}
-            <span className="tile-origin">{i.subtitle || i.category}</span>
-            <span className="tile-name">{i.name}</span>
+            <span className="tile-origin" {...fieldAttrs(i, 'subtitle')}>{i.subtitle || i.category}</span>
+            <span className="tile-name" {...fieldAttrs(i, 'name')}>{i.name}</span>
             <span className="tile-price">
               {i.options.length ? 'from ' : ''}
               {money(i.price, i.currency)}
@@ -137,15 +139,15 @@ export function ProductScreen({ s, dispatch, onAdd }: Props & { onAdd: () => voi
   if (!item) return <MenuScreen s={s} dispatch={dispatch} />;
   const { qty, option } = s.draft;
   return (
-    <section className="view product">
+    <section className="view product" {...recordAttrs(item)}>
       <Bar title="" dispatch={dispatch} />
       <button type="button" className="back" onClick={() => dispatch({ type: 'go', view: 'menu' })}>← Back to menu</button>
       <ItemImage item={item} className="hero-img" width={1200} />
       <div className={`product-body${s.flash.includes(item.id) ? ' flash' : ''}`}>
-        <p className="eyebrow">{item.subtitle || item.category}</p>
-        <h1>{item.name}</h1>
+        <p className="eyebrow" {...fieldAttrs(item, 'subtitle')}>{item.subtitle || item.category}</p>
+        <h1 {...fieldAttrs(item, 'name')}>{item.name}</h1>
         {item.notes.length > 0 && <ul className="notes">{item.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
-        {item.description && <p className="desc">{item.description}</p>}
+        {item.description && <p className="desc" {...fieldAttrs(item, 'description')}>{item.description}</p>}
         {item.options.map((o) => (
           <div key={o.id}>
             <p className="label">{o.title}</p>

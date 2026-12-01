@@ -47,6 +47,17 @@ Send the AEM query as `GET …/live/aemxsc/frescopa26/query.json?q=<graphql>`. *
 
 Press **J**, tap the status pill, or add `?payload=1` to show the drawer: AEM EDS and Adobe Commerce, each with its real GraphQL query and response for the product on screen.
 
+## Edit in SC Studio
+
+The kiosk is instrumented for [SC Studio](https://github.com/AEMXSC/sc-studio):
+
+- **Visual editor:** open https://da.live/app/aemxsc/sc-studio/studio?app=https%3A%2F%2Ffrescopa-kiosk.vercel.app%2F%3Fstart%3Dmenu and click a tile or a product's text to edit its AEM record in place. Studio opens the kiosk with `?tier=preview`.
+- **SC Editor:** a roast or product story opened from Experience Workspace (`/roasts`, `/product-stories` in `aemxsc/frescopa26`) shows the kiosk in its `kiosk` channel.
+
+Only what AEM owns is editable (see [src/lib/sc-studio.ts](src/lib/sc-studio.ts)): the subtitle (`origin` or `headline`), the description (`description` or `story`) and the image, plus the name of AEM-only roasts. Names, prices and stock of Commerce products stay with Commerce. Tasting notes, highlights and "featured" are edited in Studio's panel.
+
+`layout.tsx` adds `<meta name="sc:site" content="aemxsc/frescopa26">` and SC Studio's `bridge.js`, which does nothing unless Studio frames the page. Set `SC_BRIDGE_URL=http://localhost:3000/bridge.js` to try a local SC Studio.
+
 ## Develop
 
 ```
@@ -56,7 +67,7 @@ npm test           # merge, cart validation and state tests (node --test)
 npm run build
 ```
 
-Optional environment variables: `COMMERCE_ENDPOINT`, `COMMERCE_STORE`, `COMMERCE_STORE_CODE`, `COMMERCE_STORE_VIEW`, `COMMERCE_WEBSITE`, `AEM_SC_API`, `AEM_DA_SC`, `AEM_ORG`, `AEM_SITE`. The defaults point to the frescopa.coffee Commerce tenant and `aemxsc/frescopa26`.
+Optional environment variables: `COMMERCE_ENDPOINT`, `COMMERCE_STORE`, `COMMERCE_STORE_CODE`, `COMMERCE_STORE_VIEW`, `COMMERCE_WEBSITE`, `AEM_SC_API`, `AEM_DA_SC`, `AEM_ORG`, `AEM_SITE`, `SC_BRIDGE_URL`. The defaults point to the frescopa.coffee Commerce tenant and `aemxsc/frescopa26`.
 
 ## Caveats
 - The AEM Structured Content API and its GraphQL are an experimental worker from David Nuescheler, not a supported product API. The endpoints may change, which is why they're isolated in `src/lib/aem.ts`.
