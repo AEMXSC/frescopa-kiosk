@@ -7,6 +7,7 @@ import type { Cart, Menu, MenuItem, Tier } from '@/lib/types';
 import { parseScreen, toModel, type A2uiMessage } from '@/lib/a2ui';
 import { applyStoryDraft } from '@/lib/merge';
 import type { Screens } from '@/lib/screens';
+import { isStudioOrigin, studioDraft } from '@/lib/sc-studio';
 import {
   basketCount, diffMenus, findItem, initialState, orderCode, reducer, resolveDeepLink, type View,
 } from '@/lib/kiosk-state';
@@ -146,7 +147,19 @@ export default function Kiosk({
       setScreens((prev) => (prev ? { ...prev } : prev)); // re-applies the screen drafts below
     };
     window.addEventListener('sc:draft', onDraft);
-    return () => window.removeEventListener('sc:draft', onDraft);
+    // SC Editor's channel preview speaks Frescopa Studio's protocol, not bridge.js's: say we're
+    // ready (no data), then take its drafts as the same event
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== window.parent || !isStudioOrigin(e.origin, window.location.origin)) return;
+      const draft = studioDraft(e.data);
+      if (draft) window.dispatchEvent(new CustomEvent('sc:draft', { detail: draft }));
+    };
+    window.addEventListener('message', onMessage);
+    if (window.parent !== window) window.parent.postMessage({ type: 'structured-content-ready' }, '*');
+    return () => {
+      window.removeEventListener('sc:draft', onDraft);
+      window.removeEventListener('message', onMessage);
+    };
   }, [a2ui]);
 
   const shownScreens = useMemo(() => (screens ? screensWithDrafts(screens, drafts.current) : null), [screens]);

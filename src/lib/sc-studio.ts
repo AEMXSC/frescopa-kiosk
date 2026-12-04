@@ -42,3 +42,19 @@ export function fieldAttrs(
   if (!field) return {};
   return { 'data-aue-prop': field.prop, 'data-aue-type': field.type, 'data-aue-label': field.label };
 }
+
+/** SC Studio's origins (as bridge.js checks them), and localhost when the kiosk runs locally too. */
+const STUDIO = /^https:\/\/[a-z0-9-]+--sc-studio--aemxsc\.(preview\.da\.live|aem\.(page|live))$/;
+const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+export const isStudioOrigin = (origin: string, self: string) => STUDIO.test(origin) || (LOCAL.test(self) && LOCAL.test(origin));
+
+/**
+ * A record draft from SC Editor's channel preview (Frescopa Studio's message:
+ * { type: 'structured-content', path, data }), or null for any other message.
+ */
+export function studioDraft(message: unknown): { path: string; data: Record<string, unknown> } | null {
+  const m = message as { type?: unknown; path?: unknown; data?: unknown } | null;
+  if (m?.type !== 'structured-content' || typeof m.path !== 'string' || !m.path.startsWith('/')) return null;
+  if (!m.data || typeof m.data !== 'object' || Array.isArray(m.data)) return null;
+  return { path: m.path, data: m.data as Record<string, unknown> };
+}
