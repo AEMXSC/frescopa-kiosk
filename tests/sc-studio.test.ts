@@ -35,3 +35,16 @@ test('Commerce owns the name of what it sells; an AEM-only roast\'s name is AEM\
   assert.equal(fieldAttrs(aemOnly, 'name')['data-aue-prop'], 'name');
   assert.deepEqual(fieldAttrs(mergeItem(prod('CSM6001'), story('product-story')), 'name'), {});
 });
+
+test('SC Editor drafts are taken only from SC Studio, as { path, data }', async () => {
+  const { isStudioOrigin, studioDraft } = await import('../src/lib/sc-studio.ts');
+  assert.equal(isStudioOrigin('https://main--sc-studio--aemxsc.aem.live', 'https://frescopa-kiosk.vercel.app'), true);
+  assert.equal(isStudioOrigin('https://main--sc-studio--aemxsc.preview.da.live', 'https://frescopa-kiosk.vercel.app'), true);
+  assert.equal(isStudioOrigin('https://evil.example', 'https://frescopa-kiosk.vercel.app'), false);
+  assert.equal(isStudioOrigin('http://localhost:3000', 'https://frescopa-kiosk.vercel.app'), false);
+  assert.equal(isStudioOrigin('http://localhost:3000', 'http://localhost:3011'), true);
+  assert.deepEqual(studioDraft({ type: 'structured-content', path: '/kiosk/menu', data: { title: 'x' } }), { path: '/kiosk/menu', data: { title: 'x' } });
+  assert.equal(studioDraft({ type: 'structured-content', path: 'kiosk/menu', data: {} }), null);
+  assert.equal(studioDraft({ type: 'other', path: '/kiosk/menu', data: {} }), null);
+  assert.equal(studioDraft({ type: 'structured-content', path: '/kiosk/menu', data: [] }), null);
+});
