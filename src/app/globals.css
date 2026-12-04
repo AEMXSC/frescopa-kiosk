@@ -935,3 +935,302 @@ h2 {
   background: var(--amber);
   color: var(--ink);
 }
+
+/* ---- A2UI kiosk (?ui=a2ui): screens drawn from kiosk-screen records (components/a2ui) ---- */
+.a2-top {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.a2-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+
+.attract.a2 .a2-screen {
+  position: absolute;
+  inset: 0;
+  gap: 0;
+}
+
+.a2-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 8px 0 220px;
+  overflow-y: auto;
+}
+
+.a2-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 720px;
+  margin: 0 60px;
+  border-radius: var(--r-lg);
+  background: var(--charcoal);
+  color: var(--paper);
+  overflow: hidden;
+}
+
+.attract.a2 .a2-hero {
+  flex: 1;
+  margin: 0;
+  border-radius: 0;
+}
+
+.a2-hero.tone-accent { background: var(--terracotta-deep); }
+.a2-hero.tone-light { background: var(--burgundy); }
+
+.a2-hero-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: drift 5s ease-out both;
+}
+
+.a2-hero-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgb(0 0 0 / 35%) 0%, transparent 30%, transparent 45%, rgb(20 14 10 / 85%) 100%);
+}
+
+.a2-hero-copy,
+.a2-hero-cta {
+  position: relative;
+}
+
+.a2-hero-copy {
+  margin-top: auto;
+  padding: 0 60px 40px;
+}
+
+.attract.a2 .a2-hero-copy {
+  padding: 0 80px 40px;
+}
+
+.a2-hero-copy .eyebrow {
+  color: var(--amber-soft);
+}
+
+.a2-hero-copy h1 {
+  margin: 20px 0;
+  font-size: 96px;
+  line-height: 1;
+}
+
+.attract.a2 .a2-hero-copy h1 {
+  font-size: 120px;
+}
+
+.a2-hero-notes,
+.a2-hero-text {
+  margin: 0 0 12px;
+  font-size: 34px;
+  opacity: 0.85;
+}
+
+.a2-hero-price {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 700;
+}
+
+.a2-hero-cta {
+  margin: 0 60px 60px;
+  padding: 36px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 40px;
+  font-weight: 700;
+}
+
+.attract.a2 .a2-hero-cta {
+  margin: 40px 80px 100px;
+  font-size: 44px;
+  animation: pulse 2.4s ease-in-out infinite;
+}
+
+.a2-banner {
+  margin: 0 60px;
+  padding: 44px 52px;
+  border-radius: var(--r-lg);
+  background: var(--paper-2);
+  color: var(--ink);
+}
+
+.a2-banner.tone-accent { background: var(--terracotta-deep); color: var(--paper); }
+.a2-banner.tone-dark { background: var(--charcoal); color: var(--paper); }
+
+.a2-banner h2 {
+  margin: 0;
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-size: 56px;
+  line-height: 1.05;
+}
+
+.a2-banner p {
+  margin: 14px 0 0;
+  font-size: 30px;
+  opacity: 0.85;
+}
+
+.a2-banner-button {
+  display: inline-block;
+  margin-top: 24px;
+  padding: 18px 36px;
+  border-radius: var(--r-pill);
+  background: var(--amber);
+  color: var(--ink);
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.a2-rail header {
+  padding: 0 60px;
+}
+
+.a2-rail h2 {
+  margin: 0;
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-size: 48px;
+}
+
+.a2-rail header p {
+  margin: 8px 0 0;
+  font-size: 28px;
+  opacity: 0.75;
+}
+
+.a2-rail-items {
+  display: grid;
+  grid-auto-columns: 420px;
+  grid-auto-flow: column;
+  gap: 28px;
+  padding: 24px 60px 8px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+}
+
+.a2-card {
+  scroll-snap-align: start;
+}
+
+.src.a2ui {
+  margin-top: 20px;
+  max-height: 560px;
+}
+
+.src.a2ui .src-tag {
+  background: #4285f4;
+  color: #fff;
+}
+
+.a2ui-log {
+  display: grid;
+  gap: 10px;
+  min-height: 0;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.a2ui-msg header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 6px;
+  font-size: 18px;
+}
+
+.a2ui-msg header span {
+  margin-left: auto;
+  opacity: 0.6;
+}
+
+.a2ui-msg.updateComponents b { color: var(--amber); }
+.a2ui-msg.updateDataModel b { color: #8ab4f8; }
+
+.a2ui-msg pre {
+  max-height: 220px;
+  overflow: auto;
+}
+
+.menu.a2 .a2-hero-shade,
+.barista .a2-hero-shade {
+  background: linear-gradient(180deg, rgb(0 0 0 / 20%) 0%, rgb(20 14 10 / 55%) 40%, rgb(20 14 10 / 90%) 100%);
+}
+
+/* ---- Ask the barista (?ui=a2ui): an agent arranges a screen from the records ---- */
+.barista-open {
+  position: absolute;
+  right: 60px;
+  bottom: 150px;
+  z-index: 3;
+  padding: 26px 40px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--burgundy);
+  color: var(--paper);
+  font-size: 30px;
+  font-weight: 700;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 25%);
+}
+
+.barista {
+  position: absolute;
+  inset: 220px 0 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 40px 0 60px;
+  border-radius: 40px 40px 0 0;
+  background: var(--paper);
+  box-shadow: 0 -20px 60px rgb(0 0 0 / 25%);
+  overflow-y: auto;
+}
+
+.barista-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 60px;
+}
+
+.barista-head h2 {
+  margin: 0;
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-size: 56px;
+}
+
+.barista-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 0 60px;
+}
+
+.barista-note {
+  margin: 0;
+  padding: 0 60px;
+  font-size: 30px;
+}
+
+.barista-note.err {
+  color: var(--terracotta-deep);
+}
+
+.barista-rule {
+  margin: auto 0 0;
+  padding: 0 60px;
+  font-size: 22px;
+  opacity: 0.6;
+}

@@ -1,7 +1,7 @@
 'use client';
 
 /* eslint-disable @next/next/no-img-element -- images come resized from EDS media / AEM Assets */
-import type { Dispatch } from 'react';
+import type { Dispatch, ReactNode } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { MenuItem } from '@/lib/types';
 import { MAX_QTY } from '@/lib/cart-input';
@@ -83,7 +83,6 @@ export function Attract({ s, dispatch, slide }: Props & { slide: number }) {
 
 export function MenuScreen({ s, dispatch }: Props) {
   const list = s.filter === 'All' ? s.items : s.items.filter((i) => i.category === s.filter);
-  const count = basketCount(s);
   return (
     <section className="view menu">
       <Bar title="What can we get you?" dispatch={dispatch} />
@@ -123,13 +122,43 @@ export function MenuScreen({ s, dispatch }: Props) {
         ))}
       </div>
       {!list.length && <p className="empty">Nothing here right now.</p>}
-      {count > 0 && (
-        <button type="button" className="cart-bar" onClick={() => dispatch({ type: 'go', view: 'cart' })}>
-          <span className="cart-count">{count}</span>
-          <span>Review order</span>
-          <span className="cart-total">{money(basketTotal(s), s.cart?.currency)}</span>
-        </button>
-      )}
+      <CartBar s={s} dispatch={dispatch} />
+    </section>
+  );
+}
+
+function CartBar({ s, dispatch }: Props) {
+  const count = basketCount(s);
+  if (!count) return null;
+  return (
+    <button type="button" className="cart-bar" onClick={() => dispatch({ type: 'go', view: 'cart' })}>
+      <span className="cart-count">{count}</span>
+      <span>Review order</span>
+      <span className="cart-total">{money(basketTotal(s), s.cart?.currency)}</span>
+    </button>
+  );
+}
+
+/** The attract loop with its screen from A2UI (?ui=a2ui): a touch anywhere starts an order. */
+export function A2uiAttract({ dispatch, children }: { dispatch: Dispatch<Action>; children: ReactNode }) {
+  return (
+    <section className="view attract a2" onClick={() => dispatch({ type: 'go', view: 'menu' })}>
+      <header className="attract-top a2-top"><Logo dark /></header>
+      {children}
+    </section>
+  );
+}
+
+/** The menu with its screen from A2UI (?ui=a2ui); the bar and the basket stay the kiosk's own. */
+export function A2uiMenu({
+  s, dispatch, children, onBarista,
+}: Props & { children: ReactNode; onBarista?: () => void }) {
+  return (
+    <section className="view menu a2">
+      <Bar title="What can we get you?" dispatch={dispatch} />
+      <div className="a2-scroll">{children}</div>
+      {onBarista && <button type="button" className="barista-open" onClick={onBarista}>Ask the barista</button>}
+      <CartBar s={s} dispatch={dispatch} />
     </section>
   );
 }

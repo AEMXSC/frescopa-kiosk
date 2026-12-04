@@ -1,6 +1,53 @@
 'use client';
 
 import type { Menu, MenuItem } from '@/lib/types';
+import type { A2uiMessage } from '@/lib/a2ui';
+import type { Screens } from '@/lib/screens';
+
+export interface A2uiLogEntry { surfaceId: string; at: number; message: A2uiMessage }
+
+const KIND: Record<string, string> = {
+  createSurface: 'new screen',
+  updateComponents: 'layout',
+  updateDataModel: 'words & pictures',
+};
+const kindOf = (m: A2uiMessage) => Object.keys(m).find((k) => k !== 'version') ?? '';
+
+/** What the A2UI kiosk received: each message, newest first, by kind. */
+function A2uiLog({ log, screens }: { log: A2uiLogEntry[]; screens: Screens | null }) {
+  return (
+    <section className="src a2ui">
+      <div className="src-head">
+        <span className="src-tag">A2UI</span>
+        <strong>Screens sent as A2UI v1.0 · layout from AEM, drawn by the kiosk&apos;s own components</strong>
+      </div>
+      <p className="src-label">
+        Layout records:
+        {' '}
+        {screens ? Object.values(screens).map((sc) => `${sc.path}${sc.fromAem ? '' : ' (built-in)'}`).join(' · ') : '–'}
+        {' · '}
+        <code>GET /api/a2ui/menu</code>
+        {' '}
+        for the same messages as JSONL
+      </p>
+      <ol className="a2ui-log">
+        {log.map((e, i) => {
+          const kind = kindOf(e.message);
+          return (
+            <li key={`${e.at}-${i}`} className={`a2ui-msg ${kind}`}>
+              <header>
+                <b>{KIND[kind] ?? kind}</b>
+                <code>{kind}</code>
+                <span>{e.surfaceId} · {new Date(e.at).toLocaleTimeString()}</span>
+              </header>
+              <pre>{JSON.stringify(e.message, null, 2)}</pre>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
 
 /**
  * Presenter drawer: the headless story in one glance. Two GraphQL sources
@@ -61,8 +108,11 @@ function Source({
 }
 
 export default function PayloadDrawer({
-  menu, item, tier, onClose,
-}: { menu: Menu; item?: MenuItem; tier: string; onClose: () => void }) {
+  menu, item, tier, a2ui, onClose,
+}: {
+  menu: Menu; item?: MenuItem; tier: string; onClose: () => void;
+  a2ui?: { log: A2uiLogEntry[]; screens: Screens | null };
+}) {
   const example = item ?? menu.items.find((i) => i.featured && i.source === 'commerce') ?? menu.items[0];
   const raw: Raw = (example && menu.raw[example.id]) || { commerce: null, story: null };
   const isAemOnly = example?.source === 'aem';
@@ -109,6 +159,8 @@ export default function PayloadDrawer({
           empty="AEM-only item: not sold in Adobe Commerce yet (carted kiosk-side)."
         />
       </div>
+
+      {a2ui && <A2uiLog log={a2ui.log} screens={a2ui.screens} />}
 
       <footer className="payload-foot">
         <span>

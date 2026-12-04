@@ -84,3 +84,26 @@ export function mergeMenu(
       || Number(b.inStock) - Number(a.inStock)
       || a.name.localeCompare(b.name));
 }
+
+const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+
+/**
+ * A story's draft from SC Studio (the record's data as the author types), applied to the product
+ * it enriches, by the same rules as toStory (aem.ts) and mergeItem: AEM's words and pictures;
+ * the name and price only for AEM-only items, since Commerce owns them otherwise.
+ */
+export function applyStoryDraft(item: MenuItem, data: Record<string, unknown>): MenuItem {
+  const notes = Array.isArray(data.tastingNotes) ? data.tastingNotes : data.highlights;
+  const image = text(data.image);
+  const price = typeof data.price === 'number' && Number.isFinite(data.price) && data.price >= 0 ? data.price : null;
+  return {
+    ...item,
+    subtitle: text(data.origin) || text(data.headline),
+    notes: Array.isArray(notes) ? notes.filter((n): n is string => typeof n === 'string') : [],
+    description: text(data.description) || text(data.story) || item.description,
+    image: image.startsWith('https://') ? image : item.image,
+    imageAlt: text(data.imageAlt) || item.imageAlt,
+    featured: data.featured === true,
+    ...(item.source === 'aem' ? { name: text(data.name) || item.name, price: price ?? item.price } : {}),
+  };
+}
