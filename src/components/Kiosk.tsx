@@ -1,16 +1,21 @@
 'use client';
 
 import {
-  useCallback, useEffect, useReducer, useRef, useState,
+  useCallback, useEffect, useMemo, useReducer, useRef, useState,
 } from 'react';
-import type { Cart, Menu, Tier } from '@/lib/types';
+import type { Cart, Menu, MenuItem, Tier } from '@/lib/types';
+import { parseScreen, toModel, type A2uiMessage } from '@/lib/a2ui';
+import { applyStoryDraft } from '@/lib/merge';
+import type { Screens } from '@/lib/screens';
 import {
   basketCount, diffMenus, findItem, initialState, orderCode, reducer, resolveDeepLink, type View,
 } from '@/lib/kiosk-state';
 import {
-  Attract, CartScreen, DoneScreen, IdleOverlay, MenuScreen, PayScreen, ProductScreen,
+  A2uiAttract, A2uiMenu, Attract, CartScreen, DoneScreen, IdleOverlay, MenuScreen, PayScreen, ProductScreen,
 } from './Screens';
-import PayloadDrawer from './PayloadDrawer';
+import PayloadDrawer, { type A2uiLogEntry } from './PayloadDrawer';
+import A2uiScreen, { type A2uiAction } from './a2ui/A2uiScreen';
+import Barista from './a2ui/Barista';
 
 const STAGE = { w: 1080, h: 1920 };
 const IDLE_MS = 45_000;
@@ -19,6 +24,27 @@ const SLIDE_MS = 5_000;
 const DONE_MS = 12_000;
 const TOAST_MS = 4_000;
 const PAY_BASE = 'https://www.frescopa.coffee/shop';
+const LOG_MAX = 40;
+
+type Drafts = Map<string, Record<string, unknown>>;
+
+/** SC Studio's drafts (record path → data) on top of the synced menu: stories enrich products. */
+function withDrafts(items: MenuItem[], drafts: Drafts): MenuItem[] {
+  return drafts.size ? items.map((i) => {
+    const d = i.storyPath ? drafts.get(i.storyPath) : undefined;
+    return d ? applyStoryDraft(i, d) : i;
+  }) : items;
+}
+
+/** …and on top of the synced screens: a draft of a kiosk-screen record replaces its layout. */
+function screensWithDrafts(screens: Screens, drafts: Drafts): Screens {
+  if (!drafts.size) return screens;
+  return Object.fromEntries(Object.entries(screens).map(([name, sc]) => {
+    const d = drafts.get(sc.path);
+    const parsed = d ? parseScreen(sc.path, d) : null;
+    return [name, parsed ? { ...parsed, fromAem: true } : sc];
+  })) as Screens;
+}
 
 interface Props {
   initialMenu: Menu | null;
@@ -27,6 +53,9 @@ interface Props {
   startProduct?: string;
   pollSeconds: number;
   openPayload?: boolean;
+  /** 'a2ui': the attract loop and the menu are drawn from A2UI messages (lib/a2ui.ts). */
+  ui?: 'react' | 'a2ui';
+  initialScreens?: Screens | null;
 }
 
 async function cartCall(method: 'POST' | 'PATCH', body: unknown): Promise<Cart> {
@@ -39,8 +68,9 @@ async function cartCall(method: 'POST' | 'PATCH', body: unknown): Promise<Cart> 
 }
 
 export default function Kiosk({
-  initialMenu, tier, startView, startProduct, pollSeconds, openPayload = false,
+  initialMenu, tier, startView, startProduct, pollSeconds, openPayload = false, ui = 'react', initialScreens = null,
 }: Props) {
+  const a2ui = ui === 'a2ui';
   const [s, dispatch] = useReducer(reducer, undefined, () => {
     const items = initialMenu?.items ?? [];
     const start = initialState(items, startView);
@@ -59,6 +89,11 @@ export default function Kiosk({
   const lastTouch = useRef(Date.now());
   const latest = useRef(s);
   latest.current = s;
+  const [screens, setScreens] = useState<Screens | null>(initialScreens);
+  const [a2log, setA2log] = useState<A2uiLogEntry[]>([]);
+  const [barista, setBarista] = useState(false);
+  const drafts = useRef<Drafts>(new Map());
+  const synced = useRef<MenuItem[]>(initialMenu?.items ?? []);
 
   /* ---- Menu sync: poll the BFF (Commerce + AEM), diff, flash changes ---- */
   const sync = useCallback(async () => {
@@ -66,6 +101,8 @@ export default function Kiosk({
       const resp = await fetch(`/api/menu?tier=${tier}`, { cache: 'no-store' });
       if (!resp.ok) throw new Error(`menu ${resp.status}`);
       const next = (await resp.json()) as Menu;
+      synced.current = next.items;
+      next.items = withDrafts(next.items, drafts.current);
       const before = latest.current.items;
       const changed = diffMenus(before, next.items);
       const removed = before.filter((i) => !next.items.some((n) => n.id === i.id));
@@ -83,7 +120,50 @@ export default function Kiosk({
       console.error('kiosk: sync failed, keeping last menu', error);
       setSyncError(true);
     }
-  }, [tier]);
+    if (a2ui) {
+      try {
+        const resp = await fetch(`/api/screens?tier=${tier}`, { cache: 'no-store' });
+        if (resp.ok) {
+          const next = (await resp.json()) as Screens;
+          setScreens((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+        }
+      } catch (error) {
+        console.error('kiosk: screens sync failed, keeping the last layout', error);
+      }
+    }
+  }, [tier, a2ui]);
+
+  /* ---- SC Studio drafts (bridge.js re-dispatches them as a window event) ---- */
+  useEffect(() => {
+    if (!a2ui) return undefined;
+    const onDraft = (e: Event) => {
+      const { path, data } = (e as CustomEvent<{ path?: unknown; data?: unknown }>).detail ?? {};
+      if (typeof path !== 'string' || !data || typeof data !== 'object') return;
+      drafts.current.set(path, data as Record<string, unknown>);
+      const items = withDrafts(synced.current, drafts.current);
+      const changed = diffMenus(latest.current.items, items);
+      if (changed.length) dispatch({ type: 'menuLoaded', items, changed: [] });
+      setScreens((prev) => (prev ? { ...prev } : prev)); // re-applies the screen drafts below
+    };
+    window.addEventListener('sc:draft', onDraft);
+    return () => window.removeEventListener('sc:draft', onDraft);
+  }, [a2ui]);
+
+  const shownScreens = useMemo(() => (screens ? screensWithDrafts(screens, drafts.current) : null), [screens]);
+  const attractModel = useMemo(() => (shownScreens ? toModel(shownScreens.attract, s.items) : null), [shownScreens, s.items]);
+  const menuModel = useMemo(() => (shownScreens ? toModel(shownScreens.menu, s.items) : null), [shownScreens, s.items]);
+
+  const onA2uiAction = useCallback(({ name, context }: A2uiAction) => {
+    if (name === 'open_product' && typeof context.id === 'string') {
+      setBarista(false);
+      dispatch({ type: 'open', id: context.id });
+    }
+    else if (name === 'start_order') dispatch({ type: 'go', view: 'menu' });
+  }, []);
+  const onA2uiMessages = useCallback((surfaceId: string, msgs: A2uiMessage[]) => {
+    const at = Date.now();
+    setA2log((log) => [...msgs.map((message) => ({ surfaceId, at, message })).reverse(), ...log].slice(0, LOG_MAX));
+  }, []);
 
   useEffect(() => {
     if (!initialMenu) sync();
@@ -200,9 +280,13 @@ export default function Kiosk({
   const ago = syncedAt ? Math.max(0, Math.round((now - syncedAt) / 1000)) : null;
   const current = findItem(s, s.current);
 
-  const screens: Record<View, React.ReactNode> = {
-    attract: <Attract s={s} dispatch={dispatch} slide={slide} />,
-    menu: <MenuScreen s={s} dispatch={dispatch} />,
+  const views: Record<View, React.ReactNode> = {
+    attract: a2ui && attractModel
+      ? <A2uiAttract dispatch={dispatch}><A2uiScreen surfaceId="attract" model={attractModel} onAction={onA2uiAction} onMessages={onA2uiMessages} /></A2uiAttract>
+      : <Attract s={s} dispatch={dispatch} slide={slide} />,
+    menu: a2ui && menuModel
+      ? <A2uiMenu s={s} dispatch={dispatch} onBarista={() => setBarista(true)}><A2uiScreen surfaceId="menu" model={menuModel} onAction={onA2uiAction} onMessages={onA2uiMessages} /></A2uiMenu>
+      : <MenuScreen s={s} dispatch={dispatch} />,
     product: <ProductScreen s={s} dispatch={dispatch} onAdd={addToCart} />,
     cart: <CartScreen s={s} dispatch={dispatch} onCheckout={checkout} onQty={setQty} />,
     pay: <PayScreen s={s} dispatch={dispatch} payUrl={payUrl} />,
@@ -212,7 +296,7 @@ export default function Kiosk({
   return (
     <main className="stage" style={{ '--scale': scale } as React.CSSProperties} aria-live="polite">
       {s.items.length || s.view !== 'attract'
-        ? screens[s.view]
+        ? views[s.view]
         : <p className="boot">{syncError ? 'The menu is unavailable. Retrying…' : 'Loading the menu…'}</p>}
 
       <button
@@ -222,11 +306,14 @@ export default function Kiosk({
         title="Show the Commerce + AEM data behind this screen"
       >
         <i />
-        {syncError ? 'Offline · showing last menu' : `AEM EDS + Adobe Commerce · GraphQL · ${tier} · synced ${ago ?? '–'}s ago`}
+        {syncError ? 'Offline · showing last menu' : `AEM EDS + Adobe Commerce · ${a2ui ? 'A2UI' : 'GraphQL'} · ${tier} · synced ${ago ?? '–'}s ago`}
       </button>
 
       {showJson && menu && (
-        <PayloadDrawer menu={menu} item={current} tier={tier} onClose={() => setShowJson(false)} />
+        <PayloadDrawer menu={menu} item={current} tier={tier} a2ui={a2ui ? { log: a2log, screens: shownScreens } : undefined} onClose={() => setShowJson(false)} />
+      )}
+      {barista && s.view === 'menu' && (
+        <Barista items={s.items} tier={tier} onAction={onA2uiAction} onMessages={onA2uiMessages} onClose={() => setBarista(false)} />
       )}
       {tier === 'preview' && (
         <div className="preview-banner" role="note">Preview · unpublished content, not visible in stores</div>

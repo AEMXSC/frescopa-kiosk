@@ -33,7 +33,9 @@ export function recordAttrs(item: MenuItem): Record<string, string> {
 }
 
 /** On the element that shows one field of that record; nothing when AEM doesn't own it. */
-export function fieldAttrs(item: MenuItem, part: Part): Record<string, string> {
+export function fieldAttrs(
+  item: Pick<MenuItem, 'storyPath' | 'storySchema' | 'source'>, part: Part,
+): Record<string, string> {
   if (!item.storyPath) return {};
   if (part === 'name' && item.source !== 'aem') return {};
   const field = FIELDS[item.storySchema]?.[part];

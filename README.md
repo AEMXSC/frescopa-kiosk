@@ -44,6 +44,7 @@ Send the AEM query as `GET …/live/aemxsc/frescopa26/query.json?q=<graphql>`. *
 | `?product=<SKU or story path>` | Open one product directly (`CSM6001` or `/product-stories/the-atelier`) |
 | `?tier=preview` | Use previewed (unpublished) AEM stories. Commerce data is always live. The default is `live`. |
 | `?poll=10` | Seconds between syncs (default 15) |
+| `?ui=a2ui` | Draw the attract loop and the menu from A2UI (see [A2UI mode](#a2ui-mode-screens-without-a-release)) |
 
 Press **J**, tap the status pill, or add `?payload=1` to show the drawer: AEM EDS and Adobe Commerce, each with its real GraphQL query and response for the product on screen.
 
@@ -58,6 +59,28 @@ Only what AEM owns is editable (see [src/lib/sc-studio.ts](src/lib/sc-studio.ts)
 
 `layout.tsx` adds `<meta name="sc:site" content="aemxsc/frescopa26">` and SC Studio's `bridge.js`, which does nothing unless Studio frames the page. Set `SC_BRIDGE_URL=http://localhost:3000/bridge.js` to try a local SC Studio.
 
+## A2UI mode: screens without a release
+
+With `?ui=a2ui`, the attract loop and the menu are sent to the kiosk as [A2UI](https://a2ui.org) v1.0 messages, the way an in-flight, in-car or native kiosk app would receive them. Marketing changes the layout and the words in AEM; the kiosk draws them with its own components. Product, cart and payment stay in the kiosk's code.
+
+```
+kiosk-screen record (layout) ──┐
+roast / product-story records ─┼─ lib/a2ui.ts ─ /api/a2ui/[screen] ─ @a2ui/react + the kiosk catalog ─ attract, menu
+Adobe Commerce (price, stock) ─┘                     (JSONL)                    taps → product, cart (kiosk code)
+```
+
+- **Layout is content.** Each screen is a `kiosk-screen` record in `aemxsc/frescopa26` (`/kiosk/attract`, `/kiosk/menu`): a list of sections, each a **hero** (one product, or the featured ones in turn), a **product rail** (a category, or hand-picked products) or a **banner**. A screen without a record uses the built-in layout.
+- **Layout and words travel separately.** Reordering sections sends one `updateComponents`; editing a story or a heading sends only `updateDataModel`. Press **J** to see every message as it arrives.
+- **Edit in SC Studio.** A `kiosk-screen` record's channel preview updates as you type, and so do product stories. In the visual editor, products are selectable and their AEM fields editable in place.
+- **Readable without JavaScript.** The server draws each screen as HTML from the same messages, so AI crawlers and other readers get the words; the A2UI renderer takes over in the browser.
+- **For a native app.** `GET /api/a2ui/menu?tier=live` returns the screen's messages as JSONL. A native kiosk implements the catalog's components (`Screen`, `Hero`, `ProductRail`, `ProductCard`, `Banner`, see [components/a2ui/catalog.tsx](src/components/a2ui/catalog.tsx)) in its own toolkit.
+
+### Ask the barista
+
+On the A2UI menu, **Ask the barista** lets a shopper tap a request ("Bright and fruity"). An agent (Claude) answers by choosing product ids through one forced tool call, and the kiosk draws the answer as an A2UI screen: a pick and up to three alternatives. **The agent arranges; every word and picture comes from AEM records.** Ids it may not use are dropped ([lib/barista.ts](src/lib/barista.ts)).
+
+It needs `ANTHROPIC_API_KEY` (and optionally `BARISTA_MODEL`, default `claude-haiku-5-5`). Without it, the sheet says the barista is away. Each request is one model call.
+
 ## Develop
 
 ```
@@ -67,7 +90,7 @@ npm test           # merge, cart validation and state tests (node --test)
 npm run build
 ```
 
-Optional environment variables: `COMMERCE_ENDPOINT`, `COMMERCE_STORE`, `COMMERCE_STORE_CODE`, `COMMERCE_STORE_VIEW`, `COMMERCE_WEBSITE`, `AEM_SC_API`, `AEM_DA_SC`, `AEM_ORG`, `AEM_SITE`, `SC_BRIDGE_URL`. The defaults point to the frescopa.coffee Commerce tenant and `aemxsc/frescopa26`.
+Optional environment variables: `COMMERCE_ENDPOINT`, `COMMERCE_STORE`, `COMMERCE_STORE_CODE`, `COMMERCE_STORE_VIEW`, `COMMERCE_WEBSITE`, `AEM_SC_API`, `AEM_DA_SC`, `AEM_ORG`, `AEM_SITE`, `SC_BRIDGE_URL`, `ANTHROPIC_API_KEY`, `BARISTA_MODEL`. The defaults point to the frescopa.coffee Commerce tenant and `aemxsc/frescopa26`.
 
 ## Caveats
 - The AEM Structured Content API and its GraphQL are an experimental worker from David Nuescheler, not a supported product API. The endpoints may change, which is why they're isolated in `src/lib/aem.ts`.
