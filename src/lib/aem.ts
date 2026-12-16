@@ -12,16 +12,15 @@
  */
 import 'server-only';
 
+import { DEFAULT_SITE, type Site } from './site';
 import type { Story, Tier } from './types';
 
 const SC_API = process.env.AEM_SC_API ?? 'https://sc-api.adobeaem.workers.dev';
 const DA_SC = process.env.AEM_DA_SC ?? 'https://da-sc.adobeaem.workers.dev';
-const ORG = process.env.AEM_ORG ?? 'aemxsc';
-const SITE = process.env.AEM_SITE ?? 'frescopa26';
 const SCHEMAS = ['roast', 'product-story'];
 const TIMEOUT_MS = 8000;
 
-export const AEM_ENDPOINT = `${SC_API}/<tier>/${ORG}/${SITE}/query.json?q=<graphql>`;
+export const aemEndpoint = ({ org, site }: Site) => `${SC_API}/<tier>/${org}/${site}/query.json?q=<graphql>`;
 
 export const storyQuery = (schema: string) => `{
   results(q: "schemaName:${schema}", limit: 200) {
@@ -75,14 +74,14 @@ export function toStory(path: string, schema: string, d: Record<string, unknown>
   };
 }
 
-async function schemaStories(tier: Tier, schema: string) {
-  const url = new URL(`${SC_API}/${tier}/${ORG}/${SITE}/query.json`);
+async function schemaStories(tier: Tier, schema: string, { org, site }: Site) {
+  const url = new URL(`${SC_API}/${tier}/${org}/${site}/query.json`);
   url.searchParams.set('q', storyQuery(schema));
   const index = await getJson<{ data: ScRecord[] }>(url.href);
   const records = (index.data ?? []).filter((r) => r.metadata?.schemaName === schema);
   return Promise.all(records.map(async (r) => {
     try {
-      const fresh = await getJson<ScRecord>(`${DA_SC}/${tier}/${ORG}/${SITE}${r.path}`);
+      const fresh = await getJson<ScRecord>(`${DA_SC}/${tier}/${org}/${site}${r.path}`);
       return { story: toStory(r.path, schema, fresh.data), raw: fresh };
     } catch (error) {
       if (error instanceof NotFound) return { story: null, raw: null };
@@ -98,8 +97,8 @@ export interface Stories {
 }
 
 /** A failing schema is skipped so Commerce still sells. */
-export async function getStories(tier: Tier): Promise<Stories> {
-  const results = await Promise.allSettled(SCHEMAS.map((s) => schemaStories(tier, s)));
+export async function getStories(tier: Tier, site: Site = DEFAULT_SITE): Promise<Stories> {
+  const results = await Promise.allSettled(SCHEMAS.map((s) => schemaStories(tier, s, site)));
   const stories = new Map<string, Story>();
   const extras: Story[] = [];
   const raw: Record<string, unknown> = {};

@@ -43,8 +43,11 @@ export function fieldAttrs(
   return { 'data-aue-prop': field.prop, 'data-aue-type': field.type, 'data-aue-label': field.label };
 }
 
-/** SC Studio's origins (as bridge.js checks them), and localhost when the kiosk runs locally too. */
-const STUDIO = /^https:\/\/[a-z0-9-]+--sc-studio--aemxsc\.(preview\.da\.live|aem\.(page|live))$/;
+/**
+ * SC Studio's origins (as bridge.js checks them): AEMXSC/sc-studio, or adobe-rnd/aem-apps where it
+ * is moving (PR #102). And localhost when the kiosk runs locally too.
+ */
+const STUDIO = /^https:\/\/[a-z0-9-]+--(sc-studio--aemxsc|aem-apps--adobe-rnd)\.(preview\.da\.live|aem\.(page|live))$/;
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 export const isStudioOrigin = (origin: string, self: string) => STUDIO.test(origin) || (LOCAL.test(self) && LOCAL.test(origin));
 

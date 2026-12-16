@@ -1,5 +1,5 @@
 /**
- * "Ask the barista": POST { request, tier } → { screen, messages }.
+ * "Ask the barista": POST { request, tier, org?, site? } → { screen, messages }.
  *
  * Claude chooses products by id through one forced tool call (lib/barista.ts); the screen is built
  * from the records, and its A2UI messages are what a native kiosk would draw. Needs
@@ -12,6 +12,7 @@ import {
   catalogFor, cleanRequest, composeTool, screenFor, SYSTEM,
 } from '@/lib/barista';
 import { getMenu } from '@/lib/menu';
+import { siteFrom } from '@/lib/site';
 import type { Tier } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -25,12 +26,12 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
 export async function POST(request: NextRequest) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return fail('The barista is away right now.', 503);
-  const body = await request.json().catch(() => ({})) as { request?: unknown; tier?: unknown };
+  const body = await request.json().catch(() => ({})) as { request?: unknown; tier?: unknown; org?: unknown; site?: unknown };
   const ask = cleanRequest(body.request);
   if (!ask) return fail('Tell the barista what you feel like.', 400);
   const tier: Tier = body.tier === 'preview' ? 'preview' : 'live';
   try {
-    const menu = await getMenu(tier);
+    const menu = await getMenu(tier, siteFrom(body.org, body.site));
     const tool = composeTool(menu.items);
     const resp = await fetch(`${API}/v1/messages`, {
       method: 'POST',

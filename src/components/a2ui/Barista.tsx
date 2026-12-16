@@ -7,19 +7,21 @@
 import { useState } from 'react';
 import { toModel, type A2uiMessage, type ScreenRecord } from '@/lib/a2ui';
 import { PRESETS } from '@/lib/barista';
+import type { Site } from '@/lib/site';
 import type { MenuItem, Tier } from '@/lib/types';
 import A2uiScreen, { type A2uiAction } from './A2uiScreen';
 
 interface Props {
   items: MenuItem[];
   tier: Tier;
+  site: Site;
   onAction: (action: A2uiAction) => void;
   onMessages: (surfaceId: string, messages: A2uiMessage[]) => void;
   onClose: () => void;
 }
 
 export default function Barista({
-  items, tier, onAction, onMessages, onClose,
+  items, tier, site, onAction, onMessages, onClose,
 }: Props) {
   const [screen, setScreen] = useState<ScreenRecord | null>(null);
   const [asking, setAsking] = useState('');
@@ -30,7 +32,7 @@ export default function Barista({
     setError('');
     try {
       const resp = await fetch('/api/barista', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ request, tier }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ request, tier, ...site }),
       });
       const json = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(json.error ?? 'The barista is busy. Try again in a moment.');

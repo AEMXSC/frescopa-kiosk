@@ -8,6 +8,7 @@ import { parseScreen, toModel, type A2uiMessage } from '@/lib/a2ui';
 import { applyStoryDraft } from '@/lib/merge';
 import type { Screens } from '@/lib/screens';
 import { isStudioOrigin, studioDraft } from '@/lib/sc-studio';
+import type { Site } from '@/lib/site';
 import {
   basketCount, diffMenus, findItem, initialState, orderCode, reducer, resolveDeepLink, type View,
 } from '@/lib/kiosk-state';
@@ -50,6 +51,8 @@ function screensWithDrafts(screens: Screens, drafts: Drafts): Screens {
 interface Props {
   initialMenu: Menu | null;
   tier: Tier;
+  /** The AEM site the records come from (lib/site.ts). */
+  site: Site;
   startView: View;
   startProduct?: string;
   pollSeconds: number;
@@ -69,9 +72,10 @@ async function cartCall(method: 'POST' | 'PATCH', body: unknown): Promise<Cart> 
 }
 
 export default function Kiosk({
-  initialMenu, tier, startView, startProduct, pollSeconds, openPayload = false, ui = 'react', initialScreens = null,
+  initialMenu, tier, site, startView, startProduct, pollSeconds, openPayload = false, ui = 'react', initialScreens = null,
 }: Props) {
   const a2ui = ui === 'a2ui';
+  const query = `tier=${tier}&org=${site.org}&site=${site.site}`;
   const [s, dispatch] = useReducer(reducer, undefined, () => {
     const items = initialMenu?.items ?? [];
     const start = initialState(items, startView);
@@ -99,7 +103,7 @@ export default function Kiosk({
   /* ---- Menu sync: poll the BFF (Commerce + AEM), diff, flash changes ---- */
   const sync = useCallback(async () => {
     try {
-      const resp = await fetch(`/api/menu?tier=${tier}`, { cache: 'no-store' });
+      const resp = await fetch(`/api/menu?${query}`, { cache: 'no-store' });
       if (!resp.ok) throw new Error(`menu ${resp.status}`);
       const next = (await resp.json()) as Menu;
       synced.current = next.items;
@@ -123,7 +127,7 @@ export default function Kiosk({
     }
     if (a2ui) {
       try {
-        const resp = await fetch(`/api/screens?tier=${tier}`, { cache: 'no-store' });
+        const resp = await fetch(`/api/screens?${query}`, { cache: 'no-store' });
         if (resp.ok) {
           const next = (await resp.json()) as Screens;
           setScreens((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
@@ -132,7 +136,7 @@ export default function Kiosk({
         console.error('kiosk: screens sync failed, keeping the last layout', error);
       }
     }
-  }, [tier, a2ui]);
+  }, [query, a2ui]);
 
   /* ---- SC Studio drafts (bridge.js re-dispatches them as a window event) ---- */
   useEffect(() => {
@@ -326,7 +330,7 @@ export default function Kiosk({
         <PayloadDrawer menu={menu} item={current} tier={tier} a2ui={a2ui ? { log: a2log, screens: shownScreens } : undefined} onClose={() => setShowJson(false)} />
       )}
       {barista && s.view === 'menu' && (
-        <Barista items={s.items} tier={tier} onAction={onA2uiAction} onMessages={onA2uiMessages} onClose={() => setBarista(false)} />
+        <Barista items={s.items} tier={tier} site={site} onAction={onA2uiAction} onMessages={onA2uiMessages} onClose={() => setBarista(false)} />
       )}
       {tier === 'preview' && (
         <div className="preview-banner" role="note">Preview · unpublished content, not visible in stores</div>

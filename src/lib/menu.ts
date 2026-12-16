@@ -1,15 +1,16 @@
 import 'server-only';
 
-import { AEM_ENDPOINT, getStories, storyQuery } from './aem';
+import { aemEndpoint, getStories, storyQuery } from './aem';
 import { CATALOG_QUERY, COMMERCE_ENDPOINT, getCatalog } from './commerce';
 import { mergeMenu } from './merge';
+import { DEFAULT_SITE, type Site } from './site';
 import type { Menu, Tier } from './types';
 
 /** Commerce is required (no catalog, no kiosk). AEM stories are best-effort. */
-export async function getMenu(tier: Tier = 'live'): Promise<Menu> {
+export async function getMenu(tier: Tier = 'live', site: Site = DEFAULT_SITE): Promise<Menu> {
   const [catalog, aem] = await Promise.all([
     getCatalog(),
-    getStories(tier).catch((error) => {
+    getStories(tier, site).catch((error) => {
       console.warn('menu: AEM stories unavailable, selling from Commerce only', error);
       return { stories: new Map(), extras: [], raw: {} as Record<string, unknown> };
     }),
@@ -20,7 +21,7 @@ export async function getMenu(tier: Tier = 'live'): Promise<Menu> {
     source: {
       commerceEndpoint: COMMERCE_ENDPOINT,
       commerceQuery: CATALOG_QUERY,
-      aemEndpoint: AEM_ENDPOINT.replace('<tier>', tier),
+      aemEndpoint: aemEndpoint(site).replace('<tier>', tier),
       aemQuery: storyQuery('roast'),
       fetchedAt: new Date().toISOString(),
     },
