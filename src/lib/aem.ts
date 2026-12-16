@@ -3,7 +3,8 @@
  *
  * Any structured content record with a `sku` field enriches that Commerce
  * product (roast, product-story, …). One GraphQL query per schema against the
- * Structured Content API query index, then each record is re-read from da-sc,
+ * Structured Content API query index, then each record is re-read from its
+ * delivery (record.ts: Edge Delivery on a Helix 6 site, else da-sc),
  * which serves the published record directly, so a publish reaches the kiosk
  * even before the index catches up. A 404 there means unpublished: drop it.
  *
@@ -12,11 +13,11 @@
  */
 import 'server-only';
 
+import { NotFound, readRecord } from './record';
 import { DEFAULT_SITE, type Site } from './site';
 import type { Story, Tier } from './types';
 
 const SC_API = process.env.AEM_SC_API ?? 'https://sc-api.adobeaem.workers.dev';
-const DA_SC = process.env.AEM_DA_SC ?? 'https://da-sc.adobeaem.workers.dev';
 const SCHEMAS = ['roast', 'product-story'];
 const TIMEOUT_MS = 8000;
 
@@ -34,8 +35,6 @@ interface ScRecord {
   metadata?: { schemaName?: string };
   data?: Record<string, unknown>;
 }
-
-class NotFound extends Error {}
 
 async function getJson<T>(url: string): Promise<T> {
   const resp = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -74,14 +73,14 @@ export function toStory(path: string, schema: string, d: Record<string, unknown>
   };
 }
 
-async function schemaStories(tier: Tier, schema: string, { org, site }: Site) {
-  const url = new URL(`${SC_API}/${tier}/${org}/${site}/query.json`);
+async function schemaStories(tier: Tier, schema: string, site: Site) {
+  const url = new URL(`${SC_API}/${tier}/${site.org}/${site.site}/query.json`);
   url.searchParams.set('q', storyQuery(schema));
   const index = await getJson<{ data: ScRecord[] }>(url.href);
   const records = (index.data ?? []).filter((r) => r.metadata?.schemaName === schema);
   return Promise.all(records.map(async (r) => {
     try {
-      const fresh = await getJson<ScRecord>(`${DA_SC}/${tier}/${org}/${site}${r.path}`);
+      const fresh = await readRecord(site, tier, r.path);
       return { story: toStory(r.path, schema, fresh.data), raw: fresh };
     } catch (error) {
       if (error instanceof NotFound) return { story: null, raw: null };

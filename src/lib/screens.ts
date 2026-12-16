@@ -1,32 +1,25 @@
 /**
  * The kiosk's screen layouts (server-side only): kiosk-screen records at /kiosk/<screen> in AEM
- * structured content, read from da-sc like the stories (aem.ts). A screen without a record, or
+ * structured content, read like the stories (record.ts). A screen without a record, or
  * one AEM can't serve right now, falls back to the built-in layout, so the kiosk always draws.
  */
 import 'server-only';
 
 import { defaultScreen, parseScreen, SCREEN_ROOT, SCREENS, type ScreenName, type ScreenRecord } from './a2ui';
+import { NotFound, readRecord } from './record';
 import { DEFAULT_SITE, type Site } from './site';
 import type { Tier } from './types';
 
-const DA_SC = process.env.AEM_DA_SC ?? 'https://da-sc.adobeaem.workers.dev';
-const TIMEOUT_MS = 8000;
-
 export type Screens = Record<ScreenName, ScreenRecord & { fromAem: boolean }>;
 
-async function getScreen(tier: Tier, name: ScreenName, { org, site }: Site) {
+async function getScreen(tier: Tier, name: ScreenName, site: Site) {
   const path = `${SCREEN_ROOT}/${name}`;
   try {
-    const resp = await fetch(`${DA_SC}/${tier}/${org}/${site}${path}`, { cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS) });
-    if (resp.ok) {
-      const record = await resp.json() as { metadata?: { schemaName?: string }; data?: unknown };
-      const screen = record.metadata?.schemaName === 'kiosk-screen' ? parseScreen(path, record.data) : null;
-      if (screen) return { ...screen, fromAem: true };
-    } else if (resp.status !== 404) {
-      console.warn(`screens: ${path} returned ${resp.status}, using the built-in layout`);
-    }
+    const record = await readRecord(site, tier, path);
+    const screen = record.metadata?.schemaName === 'kiosk-screen' ? parseScreen(path, record.data) : null;
+    if (screen) return { ...screen, fromAem: true };
   } catch (error) {
-    console.warn(`screens: ${path} unavailable, using the built-in layout`, error);
+    if (!(error instanceof NotFound)) console.warn(`screens: ${path} unavailable, using the built-in layout`, error);
   }
   return { ...defaultScreen(name), fromAem: false };
 }
