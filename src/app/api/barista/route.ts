@@ -26,12 +26,12 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
 export async function POST(request: NextRequest) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return fail('The barista is away right now.', 503);
-  const body = await request.json().catch(() => ({})) as { request?: unknown; tier?: unknown; org?: unknown; site?: unknown };
+  const body = await request.json().catch(() => ({})) as { request?: unknown; tier?: unknown; org?: unknown; site?: unknown; index?: unknown };
   const ask = cleanRequest(body.request);
   if (!ask) return fail('Tell the barista what you feel like.', 400);
   const tier: Tier = body.tier === 'preview' ? 'preview' : 'live';
   try {
-    const menu = await getMenu(tier, siteFrom(body.org, body.site));
+    const menu = await getMenu(tier, siteFrom(body.org, body.site, body.index));
     const tool = composeTool(menu.items);
     const resp = await fetch(`${API}/v1/messages`, {
       method: 'POST',

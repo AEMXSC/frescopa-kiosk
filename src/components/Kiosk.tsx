@@ -75,7 +75,7 @@ export default function Kiosk({
   initialMenu, tier, site, startView, startProduct, pollSeconds, openPayload = false, ui = 'react', initialScreens = null,
 }: Props) {
   const a2ui = ui === 'a2ui';
-  const query = `tier=${tier}&org=${site.org}&site=${site.site}`;
+  const query = `tier=${tier}&org=${site.org}&site=${site.site}${site.index ? `&index=${site.index}` : ''}`;
   const [s, dispatch] = useReducer(reducer, undefined, () => {
     const items = initialMenu?.items ?? [];
     const start = initialState(items, startView);
