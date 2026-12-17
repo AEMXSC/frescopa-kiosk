@@ -45,11 +45,14 @@ export function fieldAttrs(
 
 /**
  * SC Studio's origins (as bridge.js checks them): AEMXSC/sc-studio, or adobe-rnd/aem-apps where it
- * is moving (PR #102). And localhost when the kiosk runs locally too.
+ * is moving (PR #102). The da.live form editor, whose Preview and Split views send the same drafts.
+ * And localhost when the kiosk runs locally too.
  */
 const STUDIO = /^https:\/\/[a-z0-9-]+--(sc-studio--aemxsc|aem-apps--adobe-rnd)\.(preview\.da\.live|aem\.(page|live))$/;
+const DA = 'https://da.live';
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
-export const isStudioOrigin = (origin: string, self: string) => STUDIO.test(origin) || (LOCAL.test(self) && LOCAL.test(origin));
+export const isStudioOrigin = (origin: string, self: string) => origin === DA || STUDIO.test(origin)
+  || (LOCAL.test(self) && LOCAL.test(origin));
 
 /**
  * A record draft from SC Editor's channel preview (Frescopa Studio's message:
