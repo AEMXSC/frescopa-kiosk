@@ -41,6 +41,10 @@ test('SC Editor drafts are taken only from SC Studio, as { path, data }', async 
   assert.equal(isStudioOrigin('https://main--sc-studio--aemxsc.aem.live', 'https://frescopa-kiosk.vercel.app'), true);
   assert.equal(isStudioOrigin('https://main--sc-studio--aemxsc.preview.da.live', 'https://frescopa-kiosk.vercel.app'), true);
   assert.equal(isStudioOrigin('https://sc-studio--aem-apps--adobe-rnd.aem.page', 'https://frescopa-kiosk.vercel.app'), true);
+  assert.equal(isStudioOrigin('https://da.live', 'https://frescopa-kiosk.vercel.app'), true);
+  assert.equal(isStudioOrigin('https://evil.da.live', 'https://frescopa-kiosk.vercel.app'), false);
+  assert.equal(isStudioOrigin('https://da.live.evil.com', 'https://frescopa-kiosk.vercel.app'), false);
+  assert.equal(isStudioOrigin('http://da.live', 'https://frescopa-kiosk.vercel.app'), false);
   assert.equal(isStudioOrigin('https://main--aem-apps--evil.aem.page', 'https://frescopa-kiosk.vercel.app'), false);
   assert.equal(isStudioOrigin('https://evil.example', 'https://frescopa-kiosk.vercel.app'), false);
   assert.equal(isStudioOrigin('http://localhost:3000', 'https://frescopa-kiosk.vercel.app'), false);
