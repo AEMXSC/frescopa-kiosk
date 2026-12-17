@@ -43,6 +43,7 @@ Send the AEM query as `GET …/live/aemxsc/frescopa26/query.json?q=<graphql>`. *
 | `?start=menu` | Skip the attract loop |
 | `?product=<SKU or story path>` | Open one product directly (`CSM6001` or `/product-stories/the-atelier`) |
 | `?tier=preview` | Use previewed (unpublished) AEM stories. Commerce data is always live. The default is `live`. |
+| `?index=<name>` | Find the AEM records in this sc-api query index (`/<name>.json` of the site) instead of the default one. Needed when the records aren't in the default index, as on a Helix 6 site, whose default index is built from `sitemap.json` (pages, not records). In SC Studio, add it to the kiosk's channel URL, e.g. `https://frescopa-kiosk.vercel.app/?tier={tier}&index=sc-index&product=/{org}/{site}{path}`. |
 | `?poll=10` | Seconds between syncs (default 15) |
 | `?ui=a2ui` | Draw the attract loop and the menu from A2UI (see [A2UI mode](#a2ui-mode-screens-without-a-release)) |
 

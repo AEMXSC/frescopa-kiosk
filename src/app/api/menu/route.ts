@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const tier: Tier = params.get('tier') === 'preview' ? 'preview' : 'live';
   try {
-    const menu = await getMenu(tier, siteFrom(params.get('org'), params.get('site')));
+    const menu = await getMenu(tier, siteFrom(params.get('org'), params.get('site'), params.get('index')));
     return NextResponse.json(menu, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error('menu: fetch failed', error);

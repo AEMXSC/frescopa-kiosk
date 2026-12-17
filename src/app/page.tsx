@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Kiosk from '@/components/Kiosk';
 import { getMenu } from '@/lib/menu';
 import { getScreens, type Screens } from '@/lib/screens';
-import { DEFAULT_SITE, splitProduct } from '@/lib/site';
+import { DEFAULT_SITE, splitProduct, withIndex } from '@/lib/site';
 import type { Menu, Tier } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -27,7 +27,8 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
   const params = await searchParams;
   const tier: Tier = params.tier === 'preview' ? 'preview' : 'live';
   const poll = Math.max(5, Number(params.poll) || 15);
-  const { site, product } = deepLink(params);
+  const { site: linked, product } = deepLink(params);
+  const site = withIndex(linked, params.index);
   // Server-render the first menu so the kiosk is never blank on boot.
   let menu: Menu | null = null;
   try {

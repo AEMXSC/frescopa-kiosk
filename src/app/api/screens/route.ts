@@ -9,5 +9,5 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const tier: Tier = params.get('tier') === 'preview' ? 'preview' : 'live';
-  return NextResponse.json(await getScreens(tier, siteFrom(params.get('org'), params.get('site'))), { headers: { 'Cache-Control': 'no-store' } });
+  return NextResponse.json(await getScreens(tier, siteFrom(params.get('org'), params.get('site'), params.get('index'))), { headers: { 'Cache-Control': 'no-store' } });
 }

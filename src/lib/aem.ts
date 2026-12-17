@@ -21,7 +21,7 @@ const SC_API = process.env.AEM_SC_API ?? 'https://sc-api.adobeaem.workers.dev';
 const SCHEMAS = ['roast', 'product-story'];
 const TIMEOUT_MS = 8000;
 
-export const aemEndpoint = ({ org, site }: Site) => `${SC_API}/<tier>/${org}/${site}/query.json?q=<graphql>`;
+export const aemEndpoint = ({ org, site, index }: Site) => `${SC_API}/<tier>/${org}/${site}/query.json?${index ? `index=${index}&` : ''}q=<graphql>`;
 
 export const storyQuery = (schema: string) => `{
   results(q: "schemaName:${schema}", limit: 200) {
@@ -75,6 +75,7 @@ export function toStory(path: string, schema: string, d: Record<string, unknown>
 
 async function schemaStories(tier: Tier, schema: string, site: Site) {
   const url = new URL(`${SC_API}/${tier}/${site.org}/${site.site}/query.json`);
+  if (site.index) url.searchParams.set('index', site.index);
   url.searchParams.set('q', storyQuery(schema));
   const index = await getJson<{ data: ScRecord[] }>(url.href);
   const records = (index.data ?? []).filter((r) => r.metadata?.schemaName === schema);
